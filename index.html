@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Holding Tank Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE teaching tool for a chemical engineering class: calm, exact, one idea per view
+   IDEA a guided tour of the project model, like the project slides brought to life, one piece at a time
+   PICTURE each view's own drawing: the process, the column to scale, the drop surface with labelled terms, the tank balance, the loop
+   COLOUR white ground, near-black ink, cobalt for gas and the model, amber to red for sorbent loading (as on the slides), red for limits
+   TYPE Space Grotesk 600 for titles and equations + Inter for text
+   LAYOUT slim header and tabs; each view: short title, labelled governing equation, its drawing, then any controls; pop-ups explain symbols */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e131c);--ink:light-dark(#151922,#e8edf5);--mut:light-dark(#596273,#9ba7b9);--line:light-dark(#d8dde5,#2a3343);--panel:light-dark(#f2f5f9,#151c28);--blue:light-dark(#2459b8,#76a7f0);--strip:light-dark(#1e4ea3,#173a73);--amber:light-dark(#c26a00,#f2a33a);--bad:light-dark(#c0261c,#ff7b6e);--ok:light-dark(#1b7a45,#4fc98c);--gas:light-dark(#6b7383,#a3adbd);--o:light-dark(#d23b2a,#ff7b6e);--teal:light-dark(#0f7f7a,#4fd1c5);--violet:light-dark(#6a3fb5,#b49af0);--rx:light-dark(#b8326b,#f07ab0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h2{font-size:clamp(24px,2.6vw,30px)}h3{font-size:18px}
+p{margin:0}sub{font-size:.72em}
+button{font:500 15px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--blue)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+button.pri{background:var(--blue);border-color:var(--blue);color:var(--bg)}
+svg text{font:13px Inter,system-ui,sans-serif;fill:var(--mut)}
+svg .lab{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg .ink{fill:var(--ink);font-weight:600}
+.vz,.vt,.vr{border-radius:5px;padding:0 3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.vz{background:color-mix(in srgb,var(--blue) 16%,transparent)}.vt{background:color-mix(in srgb,var(--amber) 22%,transparent)}.vr{background:color-mix(in srgb,var(--violet) 20%,transparent)}
+.c-gas{color:var(--blue)}.c-liq{color:var(--amber)}.c-h{color:var(--violet)}.c-d{color:var(--teal)}.c-rx{color:var(--rx)}.c-ink{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--strip);color:#fff;padding:8px max(3vw,16px) 0}
+.top .t{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
+.top h1{font-size:19px;color:#fff}
+.top .t p{font-size:13px;color:#cbd9f6}
+.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:6px;scrollbar-width:none}
+.tabs button{flex:none;border:0;border-radius:9px 9px 0 0;background:transparent;color:#dbe6ff;font-weight:600;font-size:14px;min-height:40px;padding:0 14px}
+.tabs button span{display:inline-block;width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;font-size:11px;line-height:17px;text-align:center;margin-right:7px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.tabs .tsep{flex:none;width:1px;margin:8px 8px 6px;background:rgba(255,255,255,.4)}
+.tabs button:hover{border:0;color:#fff}.tabs button[aria-selected=true]:hover{color:var(--ink)}
+</style>
+<header class="top">
+  <div class="t"><h1>How the project model works</h1><p>Generic sorbent and gas, made up with realistic sizes. Click any underlined symbol or <b>?</b> for what it means.</p></div>
+  <nav class="tabs" role="tablist" aria-label="Parts of the model">
+    <button role="tab" data-go="big-picture"><span>1</span>The big picture</button>
+    <button role="tab" data-go="column"><span>2</span>The column</button>
+    <button role="tab" data-go="drop-surface"><span>3</span>The drop surface</button>
+    <button role="tab" data-go="tank"><span>4</span>The tank</button>
+    <button role="tab" data-go="loop"><span>5</span>Run the loop</button>
+    <i class="tsep" aria-hidden="true"></i>
+    <button role="tab" data-go="refinement-1"><span>6</span>Refinement 1</button>
+    <button role="tab" data-go="refinement-2"><span>7</span>Refinement 2</button>
+  </nav>
+</header>
+<div id="nojs" style="max-width:720px;margin:40px auto;padding:18px 22px;border:2px solid var(--amber);border-radius:12px;font-size:17px;line-height:1.5">
+  <b>The interactive part can't run in this viewer.</b> Canvas's file preview blocks the page's scripts. Click <b>Download</b>, then open the downloaded file from your computer: double-click it and it opens in your web browser, with everything working.
+</div>
+
+<style>
+main{max-width:1320px;margin:0 auto;padding:18px max(3vw,16px) 40px}
+.view{display:none}.view.on{display:block}
+.vh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 18px;margin-bottom:12px}
+.vh p{color:var(--mut)}
+.eqbar{margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--panel);font:500 clamp(17px,2vw,21px)/1.7 "Space Grotesk",Inter,sans-serif;display:flex;flex-wrap:wrap;gap:4px 26px;align-items:baseline}
+.eqbar .gl{font:600 13px Inter,sans-serif;color:var(--bg);background:var(--blue);border-radius:6px;padding:3px 8px;align-self:center}
+.eqbar small{font:400 14px Inter,sans-serif;color:var(--mut)}
+.sym{all:unset;cursor:pointer;border-bottom:2px dotted currentColor;padding:0 1px;line-height:1.2}
+.sym:hover{opacity:.75}
+.sym:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent)}
+.sym.vz,.sym.vt,.sym.vr{border-radius:5px;padding:0 3px}
+.sym.vz,.eqbar .vz{background:color-mix(in srgb,var(--blue) 20%,transparent)}.sym.vt,.eqbar .vt{background:color-mix(in srgb,var(--amber) 26%,transparent)}.sym.vr{background:color-mix(in srgb,var(--violet) 22%,transparent)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg)}
+.card h3{margin-bottom:6px}
+.cap{font-size:13.5px;color:var(--mut);margin-top:6px}
+.fig{position:relative}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.sl{padding:5px 0}
+.sl .row{display:flex;gap:8px;align-items:center}
+.sl label{font-size:14px;font-weight:500;flex:1}
+.sl label i{font-style:italic;color:var(--mut);font-weight:400;margin-left:4px}
+.sl output{font:600 15px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.q{min-height:26px;height:26px;width:26px;padding:0;border-radius:50%;font-size:13px;font-weight:600;color:var(--blue);flex:none}
+input[type=range]{width:100%;height:30px;margin:0;background:transparent;-webkit-appearance:none;appearance:none}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--blue);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--blue);margin-top:-8px}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--blue)}
+.nextnav{display:flex;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap}
+.vals div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:7px 0;border-top:1px solid var(--line);align-items:center}
+.vals div:first-child{border-top:0}
+.vals span{font-size:14px}.vals span small{display:block;color:var(--mut);font-size:12.5px}
+.vals b{font:600 16px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;border-radius:6px;padding:1px 6px}
+.flash{animation:fl .9s ease-out}
+@keyframes fl{from{background:color-mix(in srgb,var(--amber) 35%,transparent)}to{background:transparent}}
+.scroll{overflow-x:auto}
+.dep{display:flex;flex-wrap:wrap;gap:4px 8px;font:400 12.5px Inter,sans-serif;color:var(--mut);margin-left:auto;align-self:center}
+.dep i{font-style:normal;padding:1px 6px;border-radius:5px}
+.smchip{font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.deplegend{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12.5px;color:var(--mut);margin:10px 0 0}
+.deplegend span{padding:1px 6px;border-radius:5px}
+</style>
+<main>
+
+<!-- ======================================================== 1. big picture -->
+<style>
+.ov{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+.ov .fig{aspect-ratio:640/440}
+.unk{display:grid;gap:8px}
+.unk button{display:grid;grid-template-columns:5em minmax(0,1fr);gap:10px;align-items:center;text-align:left;min-height:50px;padding:8px 12px;font-size:14px}
+.unk button b{font:600 18px "Space Grotesk",Inter,sans-serif}
+.tl{position:relative;height:56px;margin:12px 0 4px}
+.tl .ax{position:absolute;left:0;right:0;top:26px;border-top:2px solid var(--line)}
+.tl .tk{position:absolute;top:30px;font-size:12px;color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+.tl .mk{position:absolute;top:2px;transform:translateX(-50%);font:600 13px Inter,sans-serif;white-space:nowrap}
+.tl .mk::after{content:"";display:block;width:3px;height:14px;margin:3px auto 0;border-radius:2px;background:currentColor}
+#tlText{font-size:15px;margin-top:8px}
+.asm{margin:4px 0 0;padding-left:20px;font-size:15px}.asm li{margin:3px 0}
+.lnk{all:unset;cursor:pointer;color:var(--blue);font-weight:600;border-bottom:1px solid currentColor}
+@media (max-width:899px){.ov{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="view" id="v-big-picture" aria-label="The big picture">
+  <div class="vh"><h2>Three unknowns</h2><p>Gas rises through the absorber while sorbent drops fall through it, drain to a well-mixed tank and are pumped back up.</p></div>
+  <div class="ov">
+    <div class="card"><div class="fig"><svg id="ovs" viewBox="0 0 640 440" role="img" aria-label="Absorber column and holding tank"></svg></div></div>
+    <div style="display:grid;gap:14px;align-content:start">
+      <div class="card"><h3>What the model solves for</h3>
+        <div class="unk">
+          <button data-info="cgz"><b class="c-gas">C<sub>g</sub>(z,t)</b><span>CO₂ in the gas inside the absorber, at height z and time t.</span></button>
+          <button data-info="alpha"><b class="c-liq">α(z,t)</b><span>Loading of the sorbent in the falling drops, inside the absorber.</span></button>
+          <button data-info="alphaT"><b class="c-liq">α<sub>T</sub>(t)</b><span>Loading of the sorbent in the holding tank.</span></button>
+        </div>
+      </div>
+      <div class="card"><h3>Tabs 1 to 5: the starting model</h3>
+        <ol class="asm"><li>Each drop is well mixed, with no composition gradient inside it.</li><li>The drops' loading changes little in one pass: <span class="vt">α(z,t) ≈ α<sub>T</sub>(t)</span>.</li></ol>
+        <p class="cap"><button class="lnk" data-go="refinement-1">Refinement 1</button> drops assumption 2. <button class="lnk" data-go="refinement-2">Refinement 2</button> also drops assumption 1.</p>
+      </div>
+      <div class="card"><h3>Why the column can be solved as a snapshot</h3>
+        <div class="tl" id="tl"></div>
+        <p id="tlText"></p>
+      </div>
+    </div>
+  </div>
+  <div class="nextnav"><span></span><button class="pri" data-go="column">Next: the column →</button></div>
+</section>
+
+<!-- ======================================================== 2. column -->
+<style>
+.colg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.colg .fig{height:460px}
+.colg .win .fig{height:auto;aspect-ratio:1/1;max-width:330px;margin:0 auto}
+.pair{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.pair .card{background:var(--panel);border:0}
+.sls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 22px}
+.pair h4{font:600 14px Inter,sans-serif;color:var(--mut);margin:10px 0 0}
+@media (max-width:899px){.colg,.pair{grid-template-columns:minmax(0,1fr)}.colg .fig{height:420px}}
+</style>
+<section class="view" id="v-column" aria-label="The column">
+  <div class="vh"><h2>The column</h2><span class="smchip">Starting model</span><p>Gas rises, drops fall, and the gas loses CO₂ on the way up.</p></div>
+  <div class="eqbar"><span class="gl">Governing Equation 2</span>
+    <span><button class="sym" data-info="ug">u<sub>g</sub></button> d<button class="sym vz" data-info="cgz">C<sub>g</sub>(z,t)</button>/dz = −<button class="sym" data-info="a">a</button> <button class="sym vz" data-info="N">N(z,t)</button></span>
+    <span><small>with</small> <button class="sym" data-info="a">a</button> = 3<button class="sym" data-info="eps">ε<sub>L</sub></button>/<button class="sym" data-info="Rp">R<sub>p</sub></button>,&nbsp; <button class="sym" data-info="eps">ε<sub>L</sub></button> = <button class="sym" data-info="QL">Q<sub>L</sub></button>/(<button class="sym" data-info="A">A</button> <button class="sym" data-info="ud">u<sub>d</sub></button>)</span>
+    <span><small>starting from</small> <button class="sym" data-info="cgz">C<sub>g</sub></button>(0,t) = <button class="sym" data-info="cgin">C<sub>g,in</sub></button></span>
+    <span class="dep"><i class="vz">changes with z</i><i class="vt">changes only with t</i><i>plain: constant</i></span>
+  </div>
+  <div class="colg">
+    <div class="card"><div class="fig"><svg id="colsvg" aria-label="Column drawn to scale and the gas profile"></svg></div><p class="cap">The red-ringed drop's timer shows how long a drop takes to fall through.</p></div>
+    <div class="card win"><h3 id="winT">Zoom: a 1 cm cube of the column</h3><div class="fig"><svg id="winsvg" aria-label="Drops in a small cube of the column, to scale"></svg></div><p class="cap" id="winCap"></p></div>
+  </div>
+  <div class="pair">
+    <div class="card"><h3>Design choices</h3><div class="sls" id="sl-col"></div><h4>From Governing Equation 3 (page 3)</h4><div id="sl-n"></div><p class="cap">N falls with height as the gas loses CO₂; the slider sets its value at the bottom.</p></div>
+    <div class="card"><h3>What they give</h3><div class="vals" id="colVals"></div></div>
+  </div>
+  <div class="nextnav"><button data-go="big-picture">← The big picture</button><button class="pri" data-go="drop-surface">Next: the drop surface →</button></div>
+</section>
+
+<!-- ======================================================== 3. drop surface -->
+<style>
+.slab .fig{height:460px}
+.terms{width:100%;border-collapse:collapse;font-size:14.5px}
+.terms th{text-align:left;font:600 13px Inter,sans-serif;color:var(--mut);padding:6px 10px;border-bottom:1.5px solid var(--ink)}
+.terms td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.terms td:first-child{font:600 17px "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.terms td:nth-child(3){white-space:nowrap;color:var(--mut)}
+.kb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px;margin-top:16px}
+.kb .kf{font:600 22px "Space Grotesk",Inter,sans-serif;margin:8px 0 10px}
+.kb p+p{margin-top:8px}
+.rx{font:500 18px/1.6 "Space Grotesk",Inter,sans-serif;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rx svg{height:26px;width:auto;overflow:visible}
+.ex{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.ex th{font:600 12.5px Inter,sans-serif;color:var(--mut);padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)}
+.ex thead tr:first-child th{text-align:center;border-bottom:2px solid}
+.ex td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.ex .sp{background:color-mix(in srgb,var(--amber) 9%,transparent)}
+@media (max-width:899px){.kb{grid-template-columns:minmax(0,1fr)}.slab .fig{height:400px}}
+@media (max-width:600px){.terms thead{display:none}.terms tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.terms td{border:0;padding:2px 0}.terms td:nth-child(3){font-size:13px}}
+</style>
+<section class="view" id="v-drop-surface" aria-label="The drop surface">
+  <div class="vh"><h2>The drop surface</h2><span class="smchip">Starting model</span><p>What each term in Governing Equation 3 is, where it sits physically, and where your value comes from.</p></div>
+  <div class="eqbar"><span class="gl">Governing Equation 3</span>
+    <span><button class="sym c-ink vz" data-info="N">N(z,t)</button> = <button class="sym c-ink vt" data-info="ks">k<sub>s</sub>(α)</button> [<button class="sym c-gas vz" data-info="cgz">C<sub>g</sub>(z,t)</button> − <button class="sym c-liq vt" data-info="cstar">C<sub>g</sub>*(α)</button>]</span>
+    <span><button class="sym c-ink vt" data-info="ks">k<sub>s</sub>(α)</button> = √(<button class="sym c-d" data-info="D">D<sub>CO₂</sub></button> <button class="sym c-rx vt" data-info="keff">k<sub>eff</sub>(α)</button>) / <button class="sym c-h" data-info="H">H</button></span>
+    <span><small>starting model:</small> <span class="vt">α = α<sub>T</sub>(t)</span></span>
+    <span class="dep"><i class="vz">changes with z</i><i class="vt">changes only with t</i><i>plain: constant</i></span>
+  </div>
+  <div class="card slab"><div class="fig"><svg id="slabsvg" aria-label="Zoom into the surface of a drop with each term labelled"></svg></div>
+    <p class="cap" id="slabCap"></p></div>
+  <div class="card" style="margin-top:16px"><h3>Where each value comes from</h3>
+    <div class="scroll"><table class="terms"><thead><tr><th>Term</th><th>What it is</th><th>Units</th><th>Where your value comes from</th></tr></thead><tbody>
+      <tr><td class="c-gas">C<sub>g</sub></td><td>CO₂ concentration in the gas right next to the drop</td><td>mol/m³</td><td>Governing Equation 2 solves for it; it changes with height.</td></tr>
+      <tr><td class="c-ink">N</td><td>CO₂ crossing each square metre of drop surface per second</td><td>mol/(m²·s)</td><td>Governing Equation 3 gives it at each height; Equation 2 uses it.</td></tr>
+      <tr><td class="c-liq">α</td><td>Loading of the sorbent in the drop</td><td>mol CO₂ / mol sorbent</td><td>The starting model assumes it equals the tank loading α<sub>T</sub>.</td></tr>
+      <tr><td class="c-liq">C<sub>g</sub>*(α)</td><td>The gas concentration that would be in equilibrium with liquid at loading α</td><td>mol/m³</td><td>Progress report: your equilibrium p*(α) at each loading, divided by RT.</td></tr>
+      <tr><td class="c-h">H</td><td>Gas-to-liquid concentration ratio of CO₂ at equilibrium, without reaction</td><td>dimensionless</td><td>Progress report: your Henry's constant, written as a gas/liquid concentration ratio.</td></tr>
+      <tr><td class="c-d">D<sub>CO₂</sub></td><td>How fast dissolved CO₂ spreads through the liquid</td><td>m²/s</td><td>Literature: CO₂ diffusivity in your solution (often from the N₂O analogy, with a viscosity correction).</td></tr>
+      <tr><td class="c-rx">k<sub>eff</sub>(α)</td><td>How fast dissolved CO₂ is used up by reaction</td><td>1/s</td><td>Literature rate constants times free reactant concentrations from your progress-report speciation (below).</td></tr>
+      <tr><td class="c-ink">k<sub>s</sub>(α)</td><td>Turns the driving force C<sub>g</sub> − C<sub>g</sub>* into a flux</td><td>m/s</td><td>Worked out from the three above: √(D<sub>CO₂</sub> k<sub>eff</sub>)/H.</td></tr>
+    </tbody></table></div>
+  </div>
+  <div class="card kb">
+    <div>
+      <h3>Building k<sub>eff</sub>(α) from your progress report</h3>
+      <div class="rx" id="rx"></div>
+      <p class="kf c-rx">k<sub>eff</sub>(α) = k<sub>2</sub> × [S](α)</p>
+      <p>The reaction rate per volume is k<sub>2</sub>[S][CO₂], with [S] the free sorbent. Grouping k<sub>2</sub>[S] into one number gives k<sub>eff</sub>, so the rate is k<sub>eff</sub>[CO₂]. If more than one species reacts with CO₂ (free amine and OH⁻, say), add their terms: k<sub>eff</sub> = Σ k<sub>i</sub>[B<sub>i</sub>](α).</p>
+      <p>Your progress report solved the speciation at equilibrium. Solve it over a range of loadings and keep two things from each solution: the free concentration of each species that reacts with CO₂, which gives k<sub>eff</sub>(α) with literature rate constants, and the equilibrium pressure p*(α), which gives C<sub>g</sub>*(α) = p*/RT.</p>
+    </div>
+    <div><div class="scroll"><table class="ex" id="extab"></table></div><p class="cap">Example rows for the generic sorbent on this page (made up). Your rows come from your own speciation. Interpolate between them, or fit a function.</p></div>
+  </div>
+  <div class="nextnav"><button data-go="column">← The column</button><button class="pri" data-go="tank">Next: the tank →</button></div>
+</section>
+
+<!-- ======================================================== 4. tank -->
+<style>
+.tg{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}
+.tg .fig{aspect-ratio:640/430}
+.br{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 14px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}
+.br:first-child{border-top:0}
+.br .sy{font:600 16px "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.br b{font:600 17px "Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink)}
+.sum{font:600 20px "Space Grotesk",Inter,sans-serif;margin-top:10px;font-variant-numeric:tabular-nums}
+.plug{font:500 17px/1.7 "Space Grotesk",Inter,sans-serif;margin:8px 0;overflow-wrap:anywhere}
+.tg p+p{margin-top:8px}
+@media (max-width:899px){.tg{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.br{grid-template-columns:minmax(0,1fr) auto}.br .sy{grid-column:1}}
+@media (max-width:600px){#tanksvg text{font-size:17px}}
+</style>
+<section class="view" id="v-tank" aria-label="The tank">
+  <div class="vh"><h2>The tank</h2><span class="smchip">Starting model</span><p>Governing Equation 1 is a CO₂ balance that updates the tank's loading.</p></div>
+  <div class="eqbar"><span class="gl">Governing Equation 1</span>
+    <span><button class="sym" data-info="ns">n<sub>s</sub></button> d<button class="sym vt" data-info="alphaT">α<sub>T</sub>(t)</button>/dt = <button class="sym" data-info="ug">u<sub>g</sub></button><button class="sym" data-info="A">A</button> [<button class="sym" data-info="cgin">C<sub>g,in</sub></button> − <button class="sym vt" data-info="cgL">C<sub>g</sub>(L,t)</button>]</span>
+    <span><small>starting from</small> <button class="sym" data-info="alphaT">α<sub>T</sub></button>(0) = 0 <small>(fresh sorbent)</small></span>
+    <span class="dep"><i class="vz">changes with z</i><i class="vt">changes only with t</i><i>plain: constant</i></span>
+  </div>
+  <div class="tg">
+    <div class="card"><div class="fig"><svg id="tanksvg" viewBox="0 0 640 430" role="img" aria-label="CO2 balance around the absorber and tank"></svg></div>
+      <p class="cap">Dashed line: the balance boundary, drawn around the absorber and the tank together. The sorbent only circulates inside it; only the gas crosses it.</p></div>
+    <div style="display:grid;gap:14px;align-content:start">
+      <div class="card"><h3>The balance at one snapshot</h3>
+        <div id="bal"></div>
+        <p class="sum" id="bsum"></p>
+        <p class="cap" id="bcap"></p>
+      </div>
+      <div class="card"><h3>An updater, not a solver</h3>
+        <p>Equation 1 contains no column physics. At each time step it takes the outlet C<sub>g</sub>(L,t) from Equation 2 and gives how fast α<sub>T</sub> is rising:</p>
+        <p class="plug" id="bplug"></p>
+        <p id="btime"></p>
+      </div>
+    </div>
+  </div>
+  <div class="nextnav"><button data-go="drop-surface">← The drop surface</button><button class="pri" data-go="loop">Next: run the loop →</button></div>
+</section>
+
+<!-- ======================================================== 5. loop -->
+<style>
+.stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px}
+.sc{position:relative;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:default;transition:border-color .2s,background .2s}
+.sc:not(:last-child)::after{content:"→";position:absolute;right:-21px;top:50%;transform:translateY(-50%);color:var(--mut);font-size:18px}
+.sc b{display:flex;gap:8px;align-items:center;font:600 16px "Space Grotesk",Inter,sans-serif}
+.sc b i{font-style:normal;flex:none;width:24px;height:24px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-size:12px}
+.sc dl{margin:8px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 10px;font-size:14px}
+.sc dt{color:var(--mut)}.sc dd{margin:0;font-variant-numeric:tabular-nums}
+.sc.next{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--bg));cursor:pointer}
+.sc.next b{color:var(--blue)}
+.sc.done{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.sc.done dd:last-child{font-weight:600}
+.lctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+#lstat{font-size:14.5px;color:var(--mut)}#lstat b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lv{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.55fr) minmax(0,1.4fr);gap:14px}
+.lv .fig{height:330px}
+@media (max-width:1150px){.lv{grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr)}.lv .lp{grid-column:1/-1}}
+@media (max-width:900px){.stepper{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}.sc::after{display:none}}
+@media (max-width:600px){.stepper,.lv{grid-template-columns:minmax(0,1fr)}.lv .lp{grid-column:auto}}
+</style>
+<section class="view" id="v-loop" aria-label="Run the loop">
+  <div class="vh"><h2>Run the loop</h2><span class="smchip">Starting model</span><p>One pass at a time, in the order your code runs it. To keep the clicking short, this example uses Δt = 30 minutes.</p></div>
+  <div class="stepper">
+    <div class="sc" id="sc1"><b><i>1</i>Evaluate Governing Equation 3</b><dl><dt>uses</dt><dd id="u1"></dd><dt>gives</dt><dd id="g1"></dd></dl></div>
+    <div class="sc" id="sc2"><b><i>2</i>Solve Governing Equation 2</b><dl><dt>uses</dt><dd id="u2"></dd><dt>gives</dt><dd id="g2"></dd></dl></div>
+    <div class="sc" id="sc3"><b><i>3</i>Take the outlet</b><dl><dt>uses</dt><dd id="u3"></dd><dt>gives</dt><dd id="g3"></dd></dl></div>
+    <div class="sc" id="sc4"><b><i>4</i>Solve Governing Equation 1</b><dl><dt>uses</dt><dd id="u4"></dd><dt>gives</dt><dd id="g4"></dd></dl></div>
+  </div>
+  <p class="deplegend"><span class="vz">changes with z</span><span class="vt">changes only with t</span><span>plain: constant</span></p>
+  <div class="lctl"><button class="pri" id="lnext">Next step</button><button id="lauto">Run to 8 h</button><button id="lreset">Start over</button><span id="lstat"></span></div>
+  <div class="lv">
+    <div class="card"><h3 id="lcolT">The column this pass</h3><div class="fig"><svg id="lcolsvg" aria-label="Column and gas profile for this pass"></svg></div></div>
+    <div class="card"><h3>The tank</h3><div class="fig"><svg id="ltanksvg" aria-label="Tank loading"></svg></div></div>
+    <div class="card lp"><h3>What the loop has built</h3><div class="fig"><svg id="lplot" aria-label="Outlet CO2 and tank loading against time"></svg></div></div>
+  </div>
+  <div class="nextnav"><button data-go="tank">← The tank</button><button class="pri" data-go="refinement-1">Next: Refinement 1 →</button></div>
+</section>
+
+<!-- ======================================================== refinement pages (shared styles) -->
+<style>
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.cmp .card h3{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.cmp .card h3 small{font:400 13px Inter,sans-serif;color:var(--mut)}
+.cmp .card.after{border-color:var(--amber);border-width:1.5px}
+.cg{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:start}
+.cg svg{width:100%;height:auto;display:block}
+.el{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.el:first-child{border-top:0;padding-top:0}
+.el .lb{grid-column:1/-1;font:600 12.5px Inter,sans-serif;color:var(--mut)}
+.el .eq{font:500 16px/1.65 "Space Grotesk",Inter,sans-serif;overflow-wrap:anywhere}
+.el .eq small{font:400 13px Inter,sans-serif;color:var(--mut)}
+.el.same .eq{opacity:.6}
+.chip{align-self:center;font:600 12px Inter,sans-serif;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.chip.same{color:var(--mut);border:1px solid var(--line)}
+.chip.chg{color:#fff;background:var(--amber)}
+.chip.new{color:#fff;background:var(--bad)}
+.cht{width:100%;border-collapse:collapse;font-size:14.5px}
+.cht th{text-align:left;font:600 13px Inter,sans-serif;color:var(--mut);padding:6px 10px;border-bottom:1.5px solid var(--ink)}
+.cht td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.cht td:first-child{font-weight:600;white-space:nowrap}
+.cht td.un{color:var(--mut)}
+.mini{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr);gap:12px}
+.mc{border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.mc b{display:flex;gap:8px;align-items:center;justify-content:space-between;font:600 15px "Space Grotesk",Inter,sans-serif;margin-bottom:4px}
+.mc.changed{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 7%,var(--bg))}
+.mc s{color:var(--mut)}
+.when{font-size:14.5px;margin-top:12px}
+.rowcards{display:grid;gap:16px;margin-top:16px}
+@media (max-width:1050px){.cmp{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:700px){.mini{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.cg{grid-template-columns:minmax(0,1fr)}.cg svg{max-width:190px;margin:0 auto}.cht td:first-child{white-space:normal}}
+</style>
+
+<!-- ======================================================== 6. refinement 1 -->
+<section class="view" id="v-refinement-1" aria-label="Refinement 1">
+  <div class="vh"><h2>Refinement 1: loading changes down the column</h2><p>Drop starting assumption 2. The drops load up as they fall.</p></div>
+  <div class="cmp">
+    <div class="card"><h3>Starting model</h3>
+      <div class="cg"><svg id="sk-s" viewBox="0 0 160 330" role="img" aria-label="Sketch: drops at the tank loading everywhere"></svg>
+        <div class="eqs">
+          <div class="el"><span class="lb">Gas, Equation 2</span><span class="eq">u<sub>g</sub> d<span class="vz">C<sub>g</sub>(z,t)</span>/dz = −a <span class="vz">N(z,t)</span><br><small>known at z = 0:</small> C<sub>g</sub>(0,t) = C<sub>g,in</sub></span></div>
+          <div class="el"><span class="lb">Flux, Equation 3</span><span class="eq"><span class="vz">N(z,t)</span> = <span class="vt">k<sub>s</sub>(α<sub>T</sub>)</span> [<span class="vz">C<sub>g</sub>(z,t)</span> − <span class="vt">C<sub>g</sub>*(α<sub>T</sub>)</span>]</span></div>
+          <div class="el"><span class="lb">Drops</span><span class="eq"><span class="vt">α(z,t) ≈ α<sub>T</sub>(t)</span><br><small>nothing to solve in the column</small></span></div>
+          <div class="el"><span class="lb">Tank, Equation 1</span><span class="eq">n<sub>s</sub> d<span class="vt">α<sub>T</sub>(t)</span>/dt = u<sub>g</sub>A [C<sub>g,in</sub> − <span class="vt">C<sub>g</sub>(L,t)</span>]</span></div>
+        </div></div>
+    </div>
+    <div class="card after"><h3>Refinement 1 <small>changes marked</small></h3>
+      <div class="cg"><svg id="sk-r1" viewBox="0 0 160 330" role="img" aria-label="Sketch: drops loading up as they fall"></svg>
+        <div class="eqs">
+          <div class="el same"><span class="lb">Gas, Equation 2</span><span class="eq">u<sub>g</sub> d<span class="vz">C<sub>g</sub>(z,t)</span>/dz = −a <span class="vz">N(z,t)</span><br><small>known at z = 0:</small> C<sub>g</sub>(0,t) = C<sub>g,in</sub></span><span class="chip same">same</span></div>
+          <div class="el"><span class="lb">Flux, Equation 3</span><span class="eq"><span class="vz">N(z,t)</span> = <span class="vz">k<sub>s</sub>(α(z,t))</span> [<span class="vz">C<sub>g</sub>(z,t)</span> − <span class="vz">C<sub>g</sub>*(α(z,t))</span>]</span><span class="chip chg">changed</span></div>
+          <div class="el"><span class="lb">Drops</span><span class="eq">−(<button class="sym" data-info="QL">Q<sub>L</sub></button> <button class="sym" data-info="Cs">C<sub>s</sub></button>/A) d<span class="vz">α(z,t)</span>/dz = a <span class="vz">N(z,t)</span><br><small>known at z = L:</small> α(L,t) = <span class="vt">α<sub>T</sub>(t)</span></span><span class="chip new">new</span></div>
+          <div class="el same"><span class="lb">Tank, Equation 1</span><span class="eq">n<sub>s</sub> d<span class="vt">α<sub>T</sub>(t)</span>/dt = u<sub>g</sub>A [C<sub>g,in</sub> − <span class="vt">C<sub>g</sub>(L,t)</span>]</span><span class="chip same">same</span></div>
+        </div></div>
+    </div>
+  </div>
+  <p class="deplegend"><span class="vz">changes with z</span><span class="vt">changes only with t</span><span>plain: constant</span><span>Sketches: drop colour shows loading, pale yellow to red; grey shows CO₂ in the gas.</span></p>
+  <div class="rowcards">
+    <div class="card"><h3>What changes</h3><div class="scroll"><table class="cht">
+      <thead><tr><th></th><th>Starting model</th><th>Refinement 1</th></tr></thead><tbody>
+      <tr><td>Drop loading in the column</td><td><span class="vt">α<sub>T</sub>(t)</span> at every height</td><td><span class="vz">α(z,t)</span>, rising as the drops fall</td></tr>
+      <tr><td>k<sub>s</sub> and C<sub>g</sub>*</td><td><span class="vt">once per snapshot</span>, at α<sub>T</sub></td><td><span class="vz">at every height</span>, at α(z,t)</td></tr>
+      <tr><td>Unknown profiles in the column</td><td>C<sub>g</sub>(z)</td><td>C<sub>g</sub>(z) and α(z)</td></tr>
+      <tr><td>Known values</td><td>C<sub>g</sub> at z = 0</td><td>C<sub>g</sub> at z = 0, and α at z = L</td></tr>
+      <tr><td>New parameter</td><td class="un">none</td><td>C<sub>s</sub>, mol sorbent per volume of liquid</td></tr>
+      <tr><td>Governing Equation 1</td><td colspan="2" class="un">unchanged: it only needs C<sub>g</sub>(L,t)</td></tr>
+      </tbody></table></div></div>
+    <div class="card"><h3>In the loop</h3><div class="mini">
+      <div class="mc changed"><b>Steps 1 and 2 <span class="chip chg">changed</span></b><s>Evaluate Equation 3 once at α<sub>T</sub>, then solve Equation 2.</s><br>Solve Equation 2 and the drop equation together over the column, evaluating Equation 3 at α(z,t) at every height.</div>
+      <div class="mc"><b>Step 3 <span class="chip same">same</span></b>Take the outlet C<sub>g</sub>(L,t).</div>
+      <div class="mc"><b>Step 4 <span class="chip same">same</span></b>Solve Equation 1 for the next α<sub>T</sub>.</div>
+    </div>
+    <p class="when">Worth checking: how much the loading rises in one pass, compared with the usable loading range.</p></div>
+  </div>
+  <div class="nextnav"><button data-go="loop">← Run the loop</button><button class="pri" data-go="refinement-2">Next: Refinement 2 →</button></div>
+</section>
+
+<!-- ======================================================== 7. refinement 2 -->
+<section class="view" id="v-refinement-2" aria-label="Refinement 2">
+  <div class="vh"><h2>Refinement 2: gradients inside each drop</h2><p>Building on Refinement 1, also drop starting assumption 1. Dissolved species diffuse inside each drop as it falls.</p></div>
+  <div class="cmp">
+    <div class="card"><h3>Refinement 1</h3>
+      <div class="cg"><svg id="sk-r1b" viewBox="0 0 160 330" role="img" aria-label="Sketch: well-mixed drops loading up as they fall"></svg>
+        <div class="eqs">
+          <div class="el"><span class="lb">Gas, Equation 2</span><span class="eq">u<sub>g</sub> d<span class="vz">C<sub>g</sub>(z,t)</span>/dz = −a <span class="vz">N(z,t)</span><br><small>known at z = 0:</small> C<sub>g</sub>(0,t) = C<sub>g,in</sub></span></div>
+          <div class="el"><span class="lb">Flux, Equation 3</span><span class="eq"><span class="vz">N(z,t)</span> = <span class="vz">k<sub>s</sub>(α(z,t))</span> [<span class="vz">C<sub>g</sub>(z,t)</span> − <span class="vz">C<sub>g</sub>*(α(z,t))</span>]</span></div>
+          <div class="el"><span class="lb">Drops: well mixed</span><span class="eq">−(Q<sub>L</sub>C<sub>s</sub>/A) d<span class="vz">α(z,t)</span>/dz = a <span class="vz">N(z,t)</span><br><small>known at z = L:</small> α(L,t) = <span class="vt">α<sub>T</sub>(t)</span></span></div>
+          <div class="el"><span class="lb">Tank, Equation 1</span><span class="eq">n<sub>s</sub> d<span class="vt">α<sub>T</sub>(t)</span>/dt = u<sub>g</sub>A [C<sub>g,in</sub> − <span class="vt">C<sub>g</sub>(L,t)</span>]</span></div>
+        </div></div>
+    </div>
+    <div class="card after"><h3>Refinement 2 <small>changes marked</small></h3>
+      <div class="cg"><div><svg id="sk-r2" viewBox="0 0 160 330" role="img" aria-label="Sketch: drops loaded at the surface, less loaded inside"></svg><svg id="dr2" viewBox="0 0 160 150" role="img" aria-label="One drop: loading highest at the surface"></svg></div>
+        <div class="eqs">
+          <div class="el same"><span class="lb">Gas, Equation 2</span><span class="eq">u<sub>g</sub> d<span class="vz">C<sub>g</sub>(z,t)</span>/dz = −a <span class="vz">N(z,t)</span><br><small>known at z = 0:</small> C<sub>g</sub>(0,t) = C<sub>g,in</sub></span><span class="chip same">same</span></div>
+          <div class="el"><span class="lb">Flux, Equation 3: uses the surface loading</span><span class="eq"><span class="vz">N(z,t)</span> = <span class="vz">k<sub>s</sub>(α<sub>s</sub>)</span> [<span class="vz">C<sub>g</sub>(z,t)</span> − <span class="vz">C<sub>g</sub>*(α<sub>s</sub>)</span>]<br><button class="sym vz" data-info="alphas">α<sub>s</sub> = α(z,t,R<sub>p</sub>)</button></span><span class="chip chg">changed</span></div>
+          <div class="el"><span class="lb">Drops: diffusion inside each drop, replacing the Refinement 1 equation</span><span class="eq">−u<sub>d</sub> ∂<span class="vr">α(z,t,r)</span>/∂z = <button class="sym" data-info="DL">D<sub>L</sub></button> (1/r²) ∂/∂r (r² ∂<span class="vr">α</span>/∂r)<br><small>at r = 0:</small> ∂α/∂r = 0<br><small>at r = R<sub>p</sub>:</small> D<sub>L</sub>C<sub>s</sub> ∂α/∂r = <span class="vz">N(z,t)</span><br><small>known at z = L:</small> α(L,t,r) = <span class="vt">α<sub>T</sub>(t)</span></span><span class="chip new">new</span></div>
+          <div class="el same"><span class="lb">Tank, Equation 1</span><span class="eq">n<sub>s</sub> d<span class="vt">α<sub>T</sub>(t)</span>/dt = u<sub>g</sub>A [C<sub>g,in</sub> − <span class="vt">C<sub>g</sub>(L,t)</span>]</span><span class="chip same">same</span></div>
+        </div></div>
+    </div>
+  </div>
+  <p class="deplegend"><span class="vz">changes with z</span><span class="vt">changes only with t</span><span class="vr">changes with r inside the drop</span><span>plain: constant</span></p>
+  <div class="rowcards">
+    <div class="card"><h3>What changes</h3><div class="scroll"><table class="cht">
+      <thead><tr><th></th><th>Refinement 1</th><th>Refinement 2</th></tr></thead><tbody>
+      <tr><td>Inside each drop</td><td>well mixed: one loading per drop</td><td>loading changes with <span class="vr">r</span>, highest at the surface</td></tr>
+      <tr><td>Loading used in Equation 3</td><td>α(z,t)</td><td>surface loading α(z,t,R<sub>p</sub>)</td></tr>
+      <tr><td>Unknown profiles in the column</td><td>C<sub>g</sub>(z) and α(z)</td><td>C<sub>g</sub>(z) and <span class="vr">α(z,r)</span></td></tr>
+      <tr><td>Known values</td><td>C<sub>g</sub> at z = 0, α at z = L</td><td>C<sub>g</sub> at z = 0, α at z = L for every r, and a condition at r = 0 and at r = R<sub>p</sub></td></tr>
+      <tr><td>New parameter</td><td class="un">none</td><td>D<sub>L</sub>, diffusivity of the dissolved species in the drop</td></tr>
+      <tr><td>Governing Equation 1</td><td colspan="2" class="un">unchanged: it only needs C<sub>g</sub>(L,t)</td></tr>
+      </tbody></table></div></div>
+    <div class="card"><h3>In the loop</h3><div class="mini">
+      <div class="mc changed"><b>Solving the column <span class="chip chg">changed</span></b><s>Equation 2 with one loading per drop at each height.</s><br>Equation 2 with the loading inside the drops at each height and radius; Equation 3 uses the surface loading.</div>
+      <div class="mc"><b>Step 3 <span class="chip same">same</span></b>Take the outlet C<sub>g</sub>(L,t).</div>
+      <div class="mc"><b>Step 4 <span class="chip same">same</span></b>Solve Equation 1 for the next α<sub>T</sub>.</div>
+    </div>
+    <p class="when">Worth checking: how long diffusion takes across a drop, about R<sub>p</sub>²/D<sub>L</sub>, compared with the time a drop spends falling.</p></div>
+  </div>
+  <div class="nextnav"><button data-go="refinement-1">← Refinement 1</button><button data-go="big-picture">Back to the big picture</button></div>
+</section>
+
+</main>
+
+<!-- ======================================================== pop-up -->
+<style>
+.ov-bg{position:fixed;inset:0;z-index:20;background:rgba(10,14,22,.45);display:none;align-items:center;justify-content:center;padding:16px}
+.ov-bg.on{display:flex}
+.pop{background:var(--bg);color:var(--ink);border-radius:14px;max-width:760px;width:100%;max-height:calc(100% - 32px);overflow:auto;box-shadow:0 18px 60px rgba(0,0,0,.35);padding:20px 22px}
+.pop .hd{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.pop h2{font-size:26px}.pop h2 span{color:var(--blue);margin-left:8px}
+.pop .bd{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;margin-top:14px}
+.pop .pic{background:var(--panel);border-radius:12px;padding:8px;align-self:start}
+.pop .pic svg{width:100%;height:auto;display:block}
+.pop dl{margin:0;display:grid;gap:10px}
+.pop dt{font:600 13px Inter,sans-serif;color:var(--mut)}
+.pop dd{margin:2px 0 0;font-size:15px}
+.pop .now{font:600 20px "Space Grotesk",Inter,sans-serif;color:var(--blue)}
+.pop.nopic .bd{grid-template-columns:minmax(0,1fr)}.pop.nopic .pic{display:none}
+@media (max-width:640px){.pop .bd{grid-template-columns:minmax(0,1fr)}.pop .pic{max-width:300px}}
+</style>
+<div class="ov-bg" id="popbg"><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="popT">
+  <div class="hd"><h2 id="popT"></h2><button id="popX" aria-label="Close">Close</button></div>
+  <div class="bd"><div class="pic" id="popPic"></div><dl id="popDl"></dl></div>
+</div></div>
+
+<script>
+{
+// ---- Core project model for a generic sorbent (Governing Equations 1-3, constant loading in the column)
+const R = 8.314, T = 313.15, P = 101325, TEND = 8 * 3600;
+const GAS = { Qg: 0.15, yin: 0.09, ylim: 0.0126 };          // m3/s at 40 C and 1 atm; mole fractions
+const CIN = GAS.yin * P / (R * T);                           // mol/m3
+const FIN = GAS.Qg * CIN;                                    // mol/s of CO2 entering
+const NOUT = 240;                                            // tank time steps reported (2 min each)
+
+const RHO_L = 1010, RHO_G = 1.1, MU_G = 1.9e-5, GRAV = 9.81, vtCache = {};
+function vterm(R) {                                          // terminal velocity of a drop of radius R in still gas, m/s
+  const key = R.toPrecision(6); if (vtCache[key]) return vtCache[key];
+  const f = v => { const Re = RHO_G * v * 2 * R / MU_G, Cd = 24 / Re * (1 + 0.15 * Math.pow(Re, 0.687));
+    return 0.5 * RHO_G * v * v * Cd * Math.PI * R * R - (RHO_L - RHO_G) * GRAV * 4 / 3 * Math.PI * R * R * R; };
+  let lo = 1e-4, hi = 30;
+  for (let i = 0; i < 60; i++) { const mid = 0.5 * (lo + hi); if (f(mid) > 0) hi = mid; else lo = mid; }
+  return (vtCache[key] = 0.5 * (lo + hi));
+}
+function geom(p) {                                           // hydrodynamics: slide 5
+  const A = Math.PI * p.Dc * p.Dc / 4, ug = GAS.Qg / A, vt = vterm(p.Rp), udRaw = vt - ug;
+  const bad = udRaw < 0.05, ud = Math.max(udRaw, 0.05);      // bad: the gas carries the drops up
+  const eps = p.QL / (A * ud), a = 3 * eps / p.Rp;
+  return { A, ug, vt, ud, udRaw, bad, eps, a };
+}
+function theta(al, p) { return Math.min(Math.max(al / p.amax, 0), 0.9995); }
+function pstar(al, p) { const th = theta(al, p); return p.phalf * Math.pow(th / (1 - th), p.m); }   // Pa
+function cstar(al, p) { return pstar(al, p) / (R * T); }                                           // mol/m3
+function keff(al, p) { return p.k2 * p.Cs * (1 - theta(al, p)); }                                  // 1/s
+function ks(al, p) { return Math.sqrt(p.D * keff(al, p)) / p.H; }                                  // m/s
+
+// Gas profile up the column at one tank loading (Eq 2 with Eq 3), marched upward from z = 0
+function column(al, p, g, keep, ov) {
+  const k = ov ? ov.k : ks(al, p), cs = ov ? ov.cs : cstar(al, p), f = c => -g.a * k * (c - cs) / g.ug;
+  const ell = g.ug / Math.max(g.a * k, 1e-30);               // height over which the gap to cs shrinks by e
+  const h = Math.min(p.L / 80, ell / 3);
+  let c = CIN, z = 0;
+  const zs = keep ? [0] : null, cs_ = keep ? [c] : null;
+  while (z < p.L - 1e-12) {
+    const hh = Math.min(h, p.L - z);
+    if (Math.abs(c - cs) < 1e-9 * CIN) { c = cs; z = p.L; }  // gas has reached equilibrium with the drops
+    else {
+      const k1 = f(c), k2 = f(c + hh * k1 / 2), k3 = f(c + hh * k2 / 2), k4 = f(c + hh * k3);
+      c += hh * (k1 + 2 * k2 + 2 * k3 + k4) / 6; z += hh;
+    }
+    if (keep) { zs.push(z); cs_.push(c); }
+  }
+  return keep ? { z: zs, c: cs_, out: c, cs, k, ell } : c;
+}
+
+// Tank loading stepped over 8 h (Eq 1); ideal = gas leaves in equilibrium with the tank liquid
+function run(p, ideal) {
+  const g = geom(p), dtOut = TEND / NOUT;
+  const cout = al => ideal ? cstar(al, p) : column(al, p, g, false);
+  const rate = al => GAS.Qg * (CIN - cout(al)) / p.ns;
+  const dtMax = 0.004 * p.ns / FIN;                          // keeps each step's loading change small
+  const nsub = Math.max(1, Math.ceil(dtOut / dtMax)), h = dtOut / nsub;
+  let al = p.a0;
+  const t = [0], aT = [al], y = [cout(al) * R * T / P];
+  for (let j = 0; j < NOUT; j++) {
+    for (let s = 0; s < nsub; s++) {
+      const r1 = rate(al), r2 = rate(al + h * r1 / 2), r3 = rate(al + h * r2 / 2), r4 = rate(al + h * r3);
+      al += h * (r1 + 2 * r2 + 2 * r3 + r4) / 6;
+    }
+    t.push((j + 1) * dtOut); aT.push(al); y.push(cout(al) * R * T / P);
+  }
+  const captured = p.ns * (al - p.a0) / (FIN * TEND);
+  const ymax = Math.max(...y);
+  return { t, aT, y, captured, ymax, ok1: ymax < GAS.ylim, ok2: captured >= 0.9, dt: dtOut };
+}
+
+// Progress-report benchmark for this generic sorbent: equilibrium with the outlet limit everywhere
+function eqMinimum(p) {
+  const r = Math.pow(GAS.ylim * P / p.phalf, 1 / p.m), acap = p.amax * r / (1 + r);
+  return { acap, nmin: 0.9 * FIN * TEND / acap };
+}
+
+// ================================================================ helpers
+const $ = id => document.getElementById(id);
+function fmt(v, s) { if (!isFinite(v)) return '–'; const r = +(+v).toPrecision(s); return Math.abs(r) >= 1000 ? r.toLocaleString('en-US') : String(r); }
+function pct(y) { const v = 100 * y; return (v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2)) + '%'; }
+function hm(sec) { const m = Math.round(sec / 60); return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
+function dur(s) { return s < 90 ? fmt(s, 2) + ' s' : s < 5400 ? fmt(s / 60, 2) + ' min' : fmt(s / 3600, 2) + ' h'; }
+function len(m) { return m < 1e-3 ? fmt(m * 1e6, 2) + ' µm' : m < 1 ? fmt(m * 100, 2) + ' cm' : fmt(m, 3) + ' m'; }
+const mol = c => c * R * T / P;                                  // mol/m3 -> mole fraction
+const sub = (a, b) => a + '<tspan baseline-shift="sub" font-size="10">' + b + '</tspan>';
+const line = pts => pts.length ? 'M' + pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') : '';
+function ticks(a, b, n) {
+  const s = (b - a) / n, q = Math.pow(10, Math.floor(Math.log10(s))), m = [1, 2, 2.5, 5, 10].find(f => f * q >= s) * q, out = [];
+  for (let v = Math.ceil(a / m - 1e-9) * m; v <= b + 1e-9 * m; v += m) out.push(+v.toFixed(10));
+  return out;
+}
+function rnd(seed) { let s = seed; return () => (s = s * 16807 % 2147483647) / 2147483647; }
+function loadCol(th) {
+  const c = [[255, 236, 160], [245, 158, 11], [192, 38, 28]];
+  const x = Math.min(1, Math.max(0, th)) * 2, i = Math.min(1, Math.floor(x)), f = x - i;
+  return 'rgb(' + c[i].map((v, k) => Math.round(v + (c[i + 1][k] - v) * f)).join(',') + ')';
+}
+// molecule glyphs: CO2 as O=C=O, sorbent site S as a blue ring, bound S·CO2 as a filled ring with CO2 attached
+const co2 = (x, y, k = 1) => `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${k})"><circle cx="-5.2" r="2.7" style="fill:var(--o)"/><circle r="3" style="fill:var(--ink)"/><circle cx="5.2" r="2.7" style="fill:var(--o)"/></g>`;
+const sorb = (x, y, b, k = 1) => `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) scale(${k})"><circle r="6.5" style="fill:${b ? 'color-mix(in srgb,var(--blue) 30%,var(--bg))' : 'var(--bg)'};stroke:var(--blue)" stroke-width="2.2"/>${b ? '<g transform="translate(0,-10)"><circle cx="-4.6" r="2.3" style="fill:var(--o)"/><circle r="2.6" style="fill:var(--ink)"/><circle cx="4.6" r="2.3" style="fill:var(--o)"/></g>' : ''}</g>`;
+const person = (x, yb, h) => {                                    // simple figure, height h px, feet at yb
+  const u = h / 7.5;
+  return `<g style="fill:var(--mut)"><circle cx="${x}" cy="${yb - h + u * 0.6}" r="${u * 0.6}"/><rect x="${x - u * 0.7}" y="${yb - h + u * 1.35}" width="${u * 1.4}" height="${u * 2.9}" rx="${u * 0.4}"/><rect x="${x - u * 0.62}" y="${yb - h + u * 4.1}" width="${u * 0.55}" height="${u * 3.4}" rx="${u * 0.25}"/><rect x="${x + u * 0.07}" y="${yb - h + u * 4.1}" width="${u * 0.55}" height="${u * 3.4}" rx="${u * 0.25}"/></g>`;
+};
+
+// ================================================================ sliders (column page only; every other page reads these values)
+const SL = {
+  ns: { lab: 'Sorbent in the process', sym: 'n<sub>s</sub>', min: 5e3, max: 1.5e5, log: 1, def: 36000, f: v => fmt(v / 1000, 3) + ' kmol', info: 'ns' },
+  L: { lab: 'Column height', sym: 'L', min: 1, max: 60, log: 1, def: 8, f: v => fmt(v, 3) + ' m', info: 'L' },
+  Dc: { lab: 'Column diameter', sym: '', min: 0.3, max: 2, log: 0, def: 0.6, f: v => fmt(v, 2) + ' m', info: 'A' },
+  Rp: { lab: 'Drop radius', sym: 'R<sub>p</sub>', min: 1e-4, max: 1e-3, log: 1, def: 3e-4, f: v => fmt(v * 1000, 2) + ' mm', info: 'Rp' },
+  QL: { lab: 'Liquid recirculation rate', sym: 'Q<sub>L</sub>', min: 5e-4, max: 1.5e-2, log: 1, def: 3e-3, f: v => fmt(v * 1000, 2) + ' L/s', info: 'QL' },
+  Cs: { lab: 'Sorbent concentration', sym: 'C<sub>s</sub>', min: 500, max: 5000, log: 0, def: 3000, f: v => fmt(v / 1000, 2) + ' mol/L', info: 'Cs' },
+  k2: { lab: 'Rate constant', sym: 'k<sub>2</sub>', min: 10, max: 1e6, log: 1, def: 1e4, f: v => fmt(v, 2) + ' m³/(kmol·s)', info: 'k2' },
+  D: { lab: 'CO₂ diffusivity', sym: 'D<sub>CO₂</sub>', min: 5e-10, max: 4e-9, log: 1, def: 1.5e-9, f: v => fmt(v * 1e9, 2) + '×10⁻⁹ m²/s', info: 'D' },
+  H: { lab: "Henry's constant", sym: 'H', min: 0.5, max: 10, log: 1, def: 2, f: v => fmt(v, 2), info: 'H' },
+  phalf: { lab: 'p* at half capacity', sym: '', min: 10, max: 3e4, log: 1, def: 500, f: v => fmt(v, 3), info: 'cstar' },
+  m: { lab: 'steepness', sym: '', min: 0.5, max: 3, log: 0, def: 1.5, f: v => fmt(v, 2), info: 'cstar' },
+  ae: { lab: 'Loading in the snapshots', sym: 'α = α<sub>T</sub>', min: 0, max: 0.95, log: 0, def: 0.3, f: v => v.toFixed(2), info: 'alpha' },
+  N: { lab: 'Flux N at the bottom of the column', sym: 'N(0,t)', min: 0.3, max: 100, log: 1, def: 10, f: v => fmt(v, 2) + ' mmol/(m²·s)', info: 'N' }
+};
+const V = {}; Object.keys(SL).forEach(k => V[k] = SL[k].def);
+const toPos = (s, v) => Math.round(1000 * (s.log ? Math.log(v / s.min) / Math.log(s.max / s.min) : (v - s.min) / (s.max - s.min)));
+const fromPos = (s, x) => s.log ? s.min * Math.pow(s.max / s.min, x / 1000) : s.min + (s.max - s.min) * x / 1000;
+let nSl = 0;
+function slider(id) {
+  const s = SL[id], u = 'i' + (nSl++);
+  return `<div class="sl"><div class="row"><label for="${u}">${s.lab}${s.sym ? '<i>' + s.sym + '</i>' : ''}</label><button class="q" data-info="${s.info}" aria-label="What is this?">?</button><output data-o="${id}"></output></div><input type="range" id="${u}" min="0" max="1000" step="1" data-s="${id}"></div>`;
+}
+$('sl-col').innerHTML = ['L', 'Dc', 'Rp', 'QL'].map(slider).join('');
+$('sl-n').innerHTML = slider('N');
+
+let p, g;
+function params() { return { ns: V.ns, L: V.L, Dc: V.Dc, Rp: V.Rp, QL: V.QL, Cs: V.Cs, k2: V.k2 / 1000, D: V.D, H: V.H, phalf: V.phalf, m: V.m, amax: 1, a0: 0 }; }
+function derive() { p = params(); g = geom(p); }
+function syncSliders() {
+  document.querySelectorAll('[data-s]').forEach(el => { el.value = toPos(SL[el.dataset.s], V[el.dataset.s]); });
+  document.querySelectorAll('[data-o]').forEach(el => { el.textContent = SL[el.dataset.o].f(V[el.dataset.o]); });
+}
+function setVal(el, txt) {
+  if (el.textContent !== txt) { const had = el.textContent !== ''; el.textContent = txt; if (had) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
+}
+function vals(id, rows) {                                            // rows: [key, label, note, value]
+  const box = $(id);
+  if (box.dataset.k !== rows.map(r => r[0]).join()) {
+    box.innerHTML = rows.map(r => `<div><span>${r[1]}<small>${r[2]}</small></span><b data-v="${r[0]}"></b></div>`).join('');
+    box.dataset.k = rows.map(r => r[0]).join();
+  }
+  rows.forEach(r => setVal(box.querySelector(`[data-v="${r[0]}"]`), r[3]));
+}
+
+
+// ================================================================ pop-up explanations
+const now = {
+  ns: () => fmt(V.ns / 1000, 3) + ' kmol', alphaT: () => V.ae.toFixed(2) + ' in the snapshots on pages 3 and 4', alpha: () => V.ae.toFixed(2) + ' in the snapshots on pages 3 and 4',
+  cgz: () => 'from ' + pct(GAS.yin) + ' at the bottom', cgin: () => fmt(CIN, 3) + ' mol/m³ (' + pct(GAS.yin) + ')',
+  cgL: () => pct(mol(column(V.ae, p, g, false))) + ' at α = ' + V.ae.toFixed(2), ug: () => fmt(g.ug, 3) + ' m/s', A: () => fmt(g.A, 3) + ' m² (' + fmt(V.Dc, 2) + ' m across)',
+  L: () => fmt(V.L, 3) + ' m', Rp: () => fmt(V.Rp * 1000, 2) + ' mm', ud: () => g.bad ? 'negative: the gas carries these drops up' : fmt(g.ud, 3) + ' m/s', QL: () => fmt(V.QL * 1000, 2) + ' L/s',
+  eps: () => fmt(g.eps * 100, 2) + '% of the column volume', a: () => fmt(g.a, 3) + ' m² per m³ of column',
+  N: () => fmt(V.N, 3) + ' mmol/(m²·s) at the bottom of the column (page 2)',
+  ks: () => fmt(ks(V.ae, p) * 1000, 3) + ' mm/s at α = ' + V.ae.toFixed(2), cstar: () => pct(mol(cstar(V.ae, p))) + ' at α = ' + V.ae.toFixed(2),
+  keff: () => fmt(keff(V.ae, p), 3) + ' s⁻¹ at α = ' + V.ae.toFixed(2), k2: () => fmt(V.k2, 3) + ' m³/(kmol·s)', D: () => fmt(V.D * 1e9, 2) + '×10⁻⁹ m²/s',
+  H: () => fmt(V.H, 2), Cs: () => fmt(V.Cs / 1000, 2) + ' mol/L', dt: () => '30 min'
+};
+const INFO = {
+  ns: ['Sorbent in the process', 'n<sub>s</sub>', 'mol', 'The total moles of active sorbent in the system: kg of MEA, say, not kg of solution. Nearly all of it sits in the tank. With more sorbent, each mole of CO₂ absorbed raises the loading less, so the tank fills more slowly.', 'Equation 1, where it divides the rate of uptake.', 'Your design choice, and the number you are trying to make as small as possible.'],
+  alphaT: ['Loading of the tank', 'α<sub>T</sub>(t)', 'mol CO₂ per mol sorbent', 'How much CO₂ the sorbent in the tank has taken up so far, per mole of sorbent. Fresh sorbent is 0; it climbs over the 8 hours. It is the one quantity the model carries from one time step to the next.', 'Equation 1 solves for it. The starting model assumes every drop in the column has this loading.', 'Defined as in M04P04 and your progress report: total CO₂-derived species divided by the sorbent concentration.'],
+  alpha: ['Loading of the drops', 'α(z,t)', 'mol CO₂ per mol sorbent', 'The loading of the sorbent inside a falling drop at height z in the absorber. Drops leave the spray at the tank loading. The starting model assumes they barely change as they fall, so α ≈ α<sub>T</sub> everywhere in the column.', 'Equation 3, through C<sub>g</sub>*(α) and k<sub>eff</sub>(α).', 'Refinement 1 lets it change with height as the drops load up.'],
+  cgz: ['CO₂ in the gas', 'C<sub>g</sub>(z,t)', 'mol/m³', 'The concentration of CO₂ in the rising gas at height z. It starts at the inlet value at the bottom and falls as the drops take CO₂ out.', 'Equation 2 solves for it, at each instant, from z = 0 up to z = L.', 'Its inlet value comes from your progress-report gas analysis.'],
+  cgin: ['CO₂ in the inlet gas', 'C<sub>g,in</sub>', 'mol/m³', 'The CO₂ concentration of the flue gas entering the bottom of the column. It stays the same for the whole run.', 'The starting point for Equation 2 at z = 0, and the "in" term of Equation 1.', 'Your progress report (here: a made-up 9 mol% at 40 °C and 1 atm).'],
+  cgL: ['CO₂ leaving the column', 'C<sub>g</sub>(L,t)', 'mol/m³', 'The gas concentration at the top of the column: what goes up the stack. It has to stay below 2 wt% CO₂ for all 8 hours.', 'The top of the Equation 2 profile, and the "out" term of Equation 1.', 'Your model works this out at every time step.'],
+  ug: ['Superficial gas velocity', 'u<sub>g</sub>', 'm/s', 'How fast the gas would rise through the column if the column were empty: the volumetric gas flow divided by the column area. A wider column means slower gas, which spends longer in the column.', 'Equations 1 and 2.', 'Set by your inlet gas flow and your column diameter.'],
+  A: ['Column cross-section', 'A', 'm²', 'The area of the column seen from above. For the same gas flow, a bigger area means slower gas and fewer drops per cubic metre (the same liquid spread over more space).', 'Through u<sub>g</sub> = gas flow/A and ε<sub>L</sub> = Q<sub>L</sub>/(A u<sub>d</sub>).', 'Your design choice (column diameter).'],
+  L: ['Column height', 'L', 'm', 'The height over which the rising gas meets the falling drops. A taller column gives the gas longer to lose CO₂, until it nears equilibrium with the drops.', 'The top end of Equation 2: you solve from z = 0 to z = L.', 'Your design choice.'],
+  Rp: ['Drop radius', 'R<sub>p</sub>', 'm', 'The size of each sorbent drop. Splitting the same liquid into smaller drops gives more surface: the surface per volume of a sphere is 3/R. In a real column smaller drops also fall more slowly, and the gas can carry the smallest ones up.', 'In a = 3ε<sub>L</sub>/R<sub>p</sub>, and through the drop velocity.', 'Your design choice (set by the spray nozzle).'],
+  ud: ['Drop velocity', 'u<sub>d</sub>', 'm/s', 'How fast a drop falls relative to the column. Slow drops spend longer in the column, so more of them are in it at any moment. It depends on the drop size and on the gas rising past the drop.', 'In ε<sub>L</sub> = Q<sub>L</sub>/(A u<sub>d</sub>), and so in a.', 'Part of your model: it depends on the drop size and on the gas rising past the drop. Page 2 works it out from those.'],
+  QL: ['Liquid recirculation rate', 'Q<sub>L</sub>', 'm³/s', 'The volume of sorbent solution pumped from the tank to the spray each second. More liquid means more drops in the column at once.', 'In ε<sub>L</sub> = Q<sub>L</sub>/(A u<sub>d</sub>). Also in Refinement 1.', 'Your design choice.'],
+  eps: ['Liquid holdup', 'ε<sub>L</sub>', 'dimensionless', 'The fraction of the column volume filled with drops at any instant: liquid flow divided by (area × drop velocity). In a spray column it is usually well under 1%: mostly gas, with drops scattered through it.', 'In a = 3ε<sub>L</sub>/R<sub>p</sub>.', 'Follows from your design choices.'],
+  a: ['Drop surface per column volume', 'a', 'm²/m³', 'How much gas–liquid contact area each cubic metre of column holds: the summed surface of all the drops in it. This is where the CO₂ gets across.', 'Equation 2: the CO₂ lost per volume of column is a × N.', 'Follows from your design choices: a = 3ε<sub>L</sub>/R<sub>p</sub>.'],
+  N: ['Flux into the drops', 'N', 'mol/(m²·s)', 'How much CO₂ crosses each square metre of drop surface per second. It is a coefficient times a driving force: how far the gas is from equilibrium with the drop.', 'Equation 3 gives it; Equation 2 uses it.', 'Your model works it out at each height.'],
+  ks: ['Surface coefficient', 'k<sub>s</sub>(α)', 'm/s', 'How easily CO₂ gets into the drop per unit of driving force. Faster reaction or faster diffusion lets more in; a less soluble gas (bigger H) lets less in. It falls as the sorbent loads up.', 'Equation 3: N = k<sub>s</sub>[C<sub>g</sub> − C<sub>g</sub>*].', 'Built from k<sub>eff</sub>(α), D<sub>CO₂</sub> and H.'],
+  cstar: ['Gas in equilibrium with the drops', 'C<sub>g</sub>*(α)', 'mol/m³', 'The CO₂ concentration a gas would need to have to be in equilibrium with sorbent at loading α. If the gas is at C<sub>g</sub>*, uptake stops. It is near zero for fresh sorbent and climbs steeply as the sorbent fills. The outlet can never go below C<sub>g</sub>* of the tank liquid.', 'Equation 3, as the "back-pressure" of the drop.', 'Your progress report: p*(α) from your speciation, divided by RT.'],
+  keff: ['Effective rate constant', 'k<sub>eff</sub>(α)', '1/s', 'How quickly a dissolved CO₂ molecule is used up by reaction, about 1/k<sub>eff</sub> seconds. It is the sum over reacting species of k<sub>i</sub> times that species\' concentration, so it falls as free sorbent runs out.', 'Equation 3, inside k<sub>s</sub>.', 'Rate constants from the literature times concentrations from your speciation at each loading.'],
+  k2: ['Second-order rate constant', 'k<sub>2</sub>', 'm³/(kmol·s)', 'How fast a dissolved CO₂ and a free sorbent site react when both are present at 1 kmol/m³. It depends strongly on the chemistry and on temperature: fast sorbents are thousands of times faster than slow ones.', 'k<sub>eff</sub> = k<sub>2</sub> × [free sorbent].', 'The literature for your sorbent.'],
+  D: ['CO₂ diffusivity in the liquid', 'D<sub>CO₂</sub>', 'm²/s', 'How fast dissolved CO₂ spreads by random motion. In a time t it wanders about √(Dt). Thicker (more viscous) solutions have smaller D.', 'k<sub>s</sub> = √(D k<sub>eff</sub>)/H, and the reaction layer √(D/k<sub>eff</sub>).', 'The literature (often from the N₂O analogy, with a viscosity correction).'],
+  H: ['Henry\'s constant', 'H', 'gas ÷ liquid', 'At equilibrium without reaction, how many times more concentrated CO₂ is in the gas than dissolved in the liquid. Bigger H means less CO₂ dissolves at the surface, so less is there to react. Dissolved salts raise H.', 'k<sub>s</sub> = √(D k<sub>eff</sub>)/H.', 'Your progress report, written as a gas/liquid concentration ratio.'],
+  Cs: ['Sorbent concentration', 'C<sub>s</sub>', 'mol/L', 'Moles of sorbent per litre of solution. For the same n<sub>s</sub>, a more concentrated solution needs a smaller tank. It also sets how much free sorbent is in each drop. In reality it also changes your equilibrium curve, H and D.', 'Here: in k<sub>eff</sub> and the tank volume. In Refinement 1 it appears directly.', 'Your design choice.'],
+  DL: ['Diffusivity inside the drop', 'D<sub>L</sub>', 'm²/s', 'How fast the dissolved species (free and bound sorbent, dissolved CO₂) spread inside a drop, taken as the same for all of them. If diffusion across the drop is slow compared with the time a drop spends falling, the surface loads up while the core stays near the tank loading.', 'Refinement 2: the equation for the loading inside each drop.', 'The literature for your sorbent species in solution, corrected for your solution if needed.'],
+  alphas: ['Loading at the drop surface', 'α(z,t,R<sub>p</sub>)', 'mol CO₂ per mol sorbent', 'In Refinement 2 a drop is not well mixed: CO₂ enters at the surface, so the surface loads first and the core lags behind. Equation 3 then uses the loading right at the surface.', 'Equation 3 in Refinement 2, through C<sub>g</sub>*(α<sub>s</sub>) and k<sub>s</sub>(α<sub>s</sub>).', 'It comes out of the Refinement 2 equation for the loading inside each drop.'],
+  dt: ['Time step', 'Δt', 's', 'How far the tank is moved forward in time on each pass of the loop. The column is solved once per step, so a smaller step means more column solves and a more accurate curve.', 'Stepping Equation 1 forward in time.', 'Your choice, or your ODE solver\'s.']
+};
+// small pictures for the pop-ups
+function pic(k) {
+  const W = 240, Hh = 180;
+  const drops = (n, r, x0, y0, w, h, sd) => { const q = rnd(sd); let s = ''; for (let i = 0; i < n; i++) s += `<circle cx="${(x0 + r + q() * (w - 2 * r)).toFixed(1)}" cy="${(y0 + r + q() * (h - 2 * r)).toFixed(1)}" r="${r}" style="fill:${loadCol(0.15)};stroke:var(--amber)"/>`; return s; };
+  if (k === 'Rp' || k === 'a') {
+    let s = `<circle cx="60" cy="80" r="40" style="fill:${loadCol(0.15)};stroke:var(--amber)" stroke-width="1.5"/>`;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) for (let l = 0; l < 2; l++) s += `<circle cx="${150 + i * 42 + l * 8}" cy="${50 + j * 42 + l * 8}" r="20" style="fill:${loadCol(0.15)};stroke:var(--amber)" stroke-width="1.5"/>`;
+    return `<svg viewBox="0 0 ${W} ${Hh}">${s}<text x="60" y="150" text-anchor="middle">1 drop</text><text x="180" y="150" text-anchor="middle">8 drops, half R</text><text x="120" y="172" text-anchor="middle" class="ink">same liquid, twice the surface</text></svg>`;
+  }
+  if (k === 'eps') return `<svg viewBox="0 0 ${W} ${Hh}"><rect x="60" y="10" width="120" height="140" rx="4" style="fill:color-mix(in srgb,var(--gas) 12%,transparent);stroke:var(--ink)"/>${drops(26, 3.5, 62, 12, 116, 136, 3)}<text x="120" y="172" text-anchor="middle" class="ink">mostly gas, a few drops</text></svg>`;
+  if (k === 'ud' || k === 'ug') return `<svg viewBox="0 0 ${W} ${Hh}"><defs><marker id="pa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker></defs>${[60, 100, 140, 180].map(x => `<path d="M${x},150V40" style="stroke:var(--gas)" stroke-width="3" marker-end="url(#pa)"/>`).join('')}<circle cx="120" cy="60" r="12" style="fill:${loadCol(0.15)};stroke:var(--amber)" stroke-width="1.5"/><path d="M120,76V128" style="stroke:var(--amber)" stroke-width="4" marker-end="url(#pa)"/><text x="40" y="30" class="ink">gas rises at u${'<tspan baseline-shift="sub" font-size="10">g</tspan>'}</text><text x="136" y="112" class="ink">drop falls at u${'<tspan baseline-shift="sub" font-size="10">d</tspan>'}</text></svg>`;
+  if (k === 'H') { const q = rnd(5); let s = ''; for (let i = 0; i < 16; i++) s += co2(20 + q() * 90, 26 + q() * 104, 0.9); for (let i = 0; i < 8; i++) s += co2(140 + q() * 80, 26 + q() * 104, 0.9); return `<svg viewBox="0 0 ${W} ${Hh}"><rect x="10" y="14" width="110" height="128" style="fill:color-mix(in srgb,var(--gas) 14%,transparent)"/><rect x="120" y="14" width="110" height="128" style="fill:color-mix(in srgb,var(--blue) 12%,transparent)"/>${s}<text x="65" y="160" text-anchor="middle">gas</text><text x="175" y="160" text-anchor="middle">liquid</text><text x="120" y="176" text-anchor="middle" class="ink">H = 2: half as concentrated in the liquid</text></svg>`; }
+  if (k === 'D') { let s = ''; const q = rnd(9); for (let r = 1; r <= 3; r++) s += `<circle cx="120" cy="80" r="${r * 22}" fill="none" style="stroke:var(--line)" stroke-dasharray="4 4"/>`; for (let i = 0; i < 18; i++) { const a = q() * 6.283, d = 66 * Math.sqrt(q()); s += co2(120 + d * Math.cos(a), 80 + d * Math.sin(a), 0.85); } return `<svg viewBox="0 0 ${W} ${Hh}">${s}<text x="120" y="172" text-anchor="middle" class="ink">spreads about √(D t) in time t</text></svg>`; }
+  if (k === 'k2' || k === 'keff') return `<svg viewBox="0 0 ${W} ${Hh}">${co2(40, 80, 1.6)}<text x="76" y="86" class="ink" style="font-size:18px">+</text>${sorb(110, 80, 0, 1.6)}<text x="138" y="86" class="ink" style="font-size:18px">→</text>${sorb(196, 92, 1, 1.6)}<text x="120" y="150" text-anchor="middle">rate per volume = k${'<tspan baseline-shift="sub" font-size="10">2</tspan>'}[S][CO₂]</text><text x="120" y="172" text-anchor="middle" class="ink">fewer free S, slower reaction</text></svg>`;
+  if (k === 'cstar' || k === 'cgL') {
+    const X = a => 30 + 190 * a, Y = pa => 140 - 120 * (Math.min(6, Math.max(0, Math.log10(pa)))) / 6; const pts = [];
+    for (let i = 1; i < 100; i++) { const ps = pstar(i / 100, p); if (ps >= 1) pts.push([X(i / 100), Y(ps)]); }
+    return `<svg viewBox="0 0 ${W} ${Hh}"><path d="M30,20V140H220" fill="none" style="stroke:var(--line)"/><path d="${line(pts)}" fill="none" style="stroke:var(--amber)" stroke-width="3"/><circle cx="${X(V.ae)}" cy="${Y(Math.max(1, pstar(V.ae, p)))}" r="5" style="fill:${loadCol(V.ae)};stroke:var(--ink)"/><text x="125" y="160" text-anchor="middle">loading α</text><text x="34" y="16">p* (log)</text><text x="120" y="176" text-anchor="middle" class="ink">climbs steeply as sorbent fills</text></svg>`;
+  }
+  if (k === 'alpha' || k === 'alphaT') { let s = ''; const nb = Math.round(V.ae * 12); for (let i = 0; i < 12; i++) s += sorb(26 + (i % 6) * 38, 54 + Math.floor(i / 6) * 50, i < nb, 1.3); return `<svg viewBox="0 0 ${W} ${Hh}">${s}<text x="120" y="160" text-anchor="middle" class="ink">α = ${V.ae.toFixed(2)}: ${nb} of 12 sites hold a CO₂</text></svg>`; }
+  if (k === 'ns') return `<svg viewBox="0 0 ${W} ${Hh}"><rect x="40" y="40" width="70" height="100" style="fill:${loadCol(0.5)};stroke:var(--ink)" stroke-width="2"/><rect x="130" y="20" width="90" height="120" style="fill:${loadCol(0.25)};stroke:var(--ink)" stroke-width="2"/><text x="75" y="158" text-anchor="middle">less sorbent</text><text x="175" y="158" text-anchor="middle">more sorbent</text><text x="120" y="176" text-anchor="middle" class="ink">same CO₂ in, lower loading</text></svg>`;
+  return '';
+}
+let lastFocus = null;
+function openInfo(k) {
+  const d = INFO[k]; if (!d) return;
+  lastFocus = document.activeElement;
+  $('popT').innerHTML = d[0] + '<span>' + d[1] + '</span>';
+  const pc = pic(k);
+  $('pop').classList.toggle('nopic', !pc);
+  $('popPic').innerHTML = pc;
+  $('popDl').innerHTML = `<div><dt>What it is, physically</dt><dd>${d[3]}</dd></div><div><dt>Where it enters the model</dt><dd>${d[4]}</dd></div><div><dt>Where your value comes from</dt><dd>${d[5]}</dd></div><div><dt>Units</dt><dd>${d[2]}</dd></div>` + (now[k] ? `<div><dt>On this page right now</dt><dd class="now">${now[k]()}</dd></div>` : '') + (RANGE[k] ? `<div><dt>Typical range</dt><dd>${RANGE[k]}</dd></div>` : '');
+  $('popbg').classList.add('on'); $('popX').focus();
+}
+function closeInfo() { $('popbg').classList.remove('on'); if (lastFocus) lastFocus.focus(); }
+$('popX').addEventListener('click', closeInfo);
+$('popbg').addEventListener('click', e => { if (e.target === $('popbg')) closeInfo(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('popbg').classList.contains('on')) closeInfo(); });
+
+// ================================================================ shared column drawing (column tab and loop tab)
+function colDraw(svg, pr, prog, opt) {
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return null;
+  const nar = W < 520, y0 = H - 38, top = 30, Lshow = Math.max(p.L, opt.person ? 2.2 : 0.1);
+  const s = (y0 - top) / Lshow;                                   // px per metre, same for height and width
+  const left = opt.person ? 44 : 14, true_w = p.Dc * s, cw = Math.max(true_w, 24), cx0 = left + 8, cx1 = cx0 + cw;
+  const chartL = cx1 + (nar ? 40 : (opt.person ? 96 : 62)), chartR = W - 12;
+  const Y = z => y0 - z * s, X = y => chartL + (chartR - chartL) * y / 10;
+  const ys = mol(pr.cs) * 100, lim = GAS.ylim * 100;
+  let st = '';
+  for (let k = 0; k <= 10; k++) {
+    const z = p.L * k / 10; let i = 0; while (i < pr.z.length - 1 && pr.z[i + 1] < z) i++;
+    const c = pr.c[Math.min(i + 1, pr.c.length - 1)], shown = z <= p.L * prog + 1e-9;
+    st += `<stop offset="${k / 10}" style="stop-color:var(--gas);stop-opacity:${shown ? (0.05 + 0.6 * c / CIN).toFixed(3) : 0.02}"/>`;
+  }
+  const gid = svg.id + 'g';
+  let o = `<defs><linearGradient id="${gid}" x1="0" y1="1" x2="0" y2="0">${st}</linearGradient></defs>`;
+  if (opt.person) o += person(24, y0, 1.75 * s) + `<text x="24" y="${y0 + 16}" text-anchor="middle">1.75 m</text>`;
+  o += `<line x1="4" x2="${cx1 + 20}" y1="${y0}" y2="${y0}" style="stroke:var(--mut)" stroke-width="1.5"/>`;
+  o += `<rect x="${cx0}" y="${Y(p.L)}" width="${cw}" height="${p.L * s}" fill="url(#${gid})"/>`;
+  o += `<g id="${svg.id}d" style="fill:${loadCol(theta(opt.aT, p))};stroke:rgba(0,0,0,.3)"></g><g id="${svg.id}w"></g>`;
+  o += `<rect x="${cx0}" y="${Y(p.L)}" width="${cw}" height="${p.L * s}" fill="none" style="stroke:var(--ink)" stroke-width="2"/>`;
+  o += `<text x="${(cx0 + cx1) / 2}" y="${y0 + 16}" text-anchor="middle">${fmt(p.Dc, 2)} m</text>`;
+  o += `<text x="4" y="${Y(p.L) - 10}" class="lab">L = ${fmt(p.L, 3)} m${true_w < 24 && opt.person ? ', width drawn wider' : ''}</text>`;
+  if (opt.person) o += `<rect x="${cx1 - 9}" y="${Y(p.L * 0.5) - 4}" width="8" height="8" fill="none" style="stroke:var(--ink)" stroke-width="1.5"/>${nar ? '' : `<text x="${cx1 + 4}" y="${Y(p.L * 0.5) + 4}" class="lab" style="fill:var(--ink)">zoom →</text>`}`;
+  // the profile, sharing the column's height scale
+  o += ticks(0, 10, nar ? 2 : 5).map(v => `<line x1="${X(v)}" x2="${X(v)}" y1="${Y(p.L)}" y2="${y0}" style="stroke:var(--line)"/><text x="${X(v)}" y="${y0 + 16}" text-anchor="middle">${v}</text>`).join('');
+  o += ticks(0, p.L, 4).map(v => `<line x1="${chartL}" x2="${chartR}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${chartL - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('');
+  o += `<text x="${(chartL + chartR) / 2}" y="${H - 4}" text-anchor="middle">CO₂ in the gas (mol%)</text>` + (nar ? '' : `<text transform="translate(${chartL - 34},${(Y(p.L) + y0) / 2}) rotate(-90)" text-anchor="middle">height z (m)</text>`);
+  o += `<line x1="${X(lim)}" x2="${X(lim)}" y1="${Y(p.L)}" y2="${y0}" style="stroke:var(--bad)" stroke-width="1.5"/><text x="${X(lim) + 4}" y="${Y(p.L) - 8}" class="lab" style="fill:var(--bad)">${nar ? 'limit' : '2 wt% limit'}</text>`;
+  if (ys <= 10 && prog > 0) o += `<line x1="${X(ys)}" x2="${X(ys)}" y1="${Y(p.L)}" y2="${y0}" style="stroke:var(--amber)" stroke-width="2" stroke-dasharray="6 4"/><text x="${X(ys) + 4}" y="${y0 - 8}" class="lab" style="fill:var(--amber)">${nar ? sub('C', 'g') + '*' : sub('C', 'g') + '*(' + sub('α', 'T') + '): same at every height'}</text>`;
+  const n = Math.max(2, Math.round(pr.z.length * prog));
+  if (prog > 0) {
+    const pts = pr.z.slice(0, n).map((z, i) => [X(mol(pr.c[i]) * 100), Y(z)]);
+    o += `<path d="${line(pts)}" fill="none" style="stroke:var(--blue)" stroke-width="3"/>`;
+    const lp = pts[pts.length - 1]; o += `<circle cx="${lp[0]}" cy="${lp[1]}" r="5" style="fill:var(--blue)"/>`;
+    if (prog >= 1) { const right = lp[0] < (chartL + chartR) * 0.55; o += `<text x="${lp[0] + (right ? 9 : -9)}" y="${lp[1] + 18}" text-anchor="${right ? 'start' : 'end'}" class="lab" style="fill:var(--blue);font-weight:600">outlet ${pct(mol(pr.out))}</text>`; }
+  } else o += `<circle cx="${X(GAS.yin * 100)}" cy="${y0}" r="5" style="fill:var(--blue)"/><text x="${X(GAS.yin * 100) - 8}" y="${y0 - 10}" text-anchor="end" class="lab" style="fill:var(--blue)">start: inlet ${pct(GAS.yin)}</text>`;
+  svg.innerHTML = o;
+  return { s, cx0, cw, y0, Y };
+}
+
+// ================================================================ view 2: column
+const colsvg = $('colsvg'), winsvg = $('winsvg');
+let colGeo = null, colDrops = [], colWisps = [], watch = { y: 0, t: 0 };
+function colDrawAll() {
+  const cs0 = cstar(V.ae, p), kN = (V.N / 1000) / Math.max(CIN - cs0, 1e-9), pr = column(V.ae, p, g, true, { k: kN, cs: cs0 });
+  colGeo = colDraw(colsvg, pr, g.bad ? 0 : 1, { person: true, aT: V.ae });
+  if (!colGeo) return;
+  const { s, cx0, cw, y0 } = colGeo, Ltop = y0 - p.L * s;
+  const n = Math.max(6, Math.min(140, Math.round(g.eps * 6000 * cw / 60 * (p.L * s) / 330)));
+  const r = Math.max(1.2, Math.min(4.5, 1.2 + 3.2 * Math.log(p.Rp / 1e-4) / Math.log(15)));
+  const q = rnd(11);
+  colDrops = Array.from({ length: n }, () => ({ x: cx0 + 4 + q() * (cw - 8), y: Ltop + 6 + q() * (p.L * s - 8) }));
+  colWisps = Array.from({ length: Math.max(6, Math.round(cw / 6)) }, () => ({ x: cx0 + 3 + q() * (cw - 6), y: Ltop + q() * p.L * s }));
+  $('colsvgd').innerHTML = colDrops.map((d, i) => `<circle r="${r.toFixed(2)}"${i === 0 ? ' style="stroke:var(--bad);stroke-width:2.5"' : ''}/>`).join('') + `<text id="watchT" class="lab" style="fill:var(--bad);font-weight:600"></text>`;
+  $('colsvgw').innerHTML = colWisps.map(() => '<line style="stroke:var(--gas)" stroke-width="1.5"/>').join('');
+  watch = { y: Ltop + 6, t: 0 }; colDrops[0].y = watch.y; colDrops[0].x = cx0 + cw / 2;
+  colPr = pr;
+  winDraw();
+  // numbers
+  vals('colVals', [
+    ['ug', 'Gas velocity u<sub>g</sub>', 'gas flow ÷ column area', fmt(g.ug, 3) + ' m/s'],
+    ['ud', 'Drop velocity u<sub>d</sub>', 'from the drop size and the gas velocity', g.bad ? 'carried up' : fmt(g.ud, 3) + ' m/s'],
+    ['eps', 'Liquid holdup ε<sub>L</sub>', 'share of the column filled with drops', g.bad ? '–' : fmt(g.eps * 100, 2) + '%'],
+    ['tot', 'All the drop surface in the column', 'surface of every drop in the column at once', fmt(g.a * g.A * p.L, 3) + ' m²'],
+    ['td', 'Time a drop spends falling', 'L ÷ u<sub>d</sub>', g.bad ? '–' : dur(p.L / g.ud)],
+    ['tg', 'Time the gas spends rising', 'L ÷ u<sub>g</sub>', dur(p.L / g.ug)],
+    ['Ntop', 'N at the top of the column', 'smaller than at the bottom: the gas has lost CO₂', g.bad ? '–' : fmt(kN * (pr.out - cs0) * 1000, 3) + ' mmol/(m²·s)'],
+    ['out', 'Outlet', 'top of the blue curve', g.bad ? '–' : pct(mol(pr.out))]]);
+  if (g.bad) colsvg.insertAdjacentHTML('beforeend', `<text x="${colsvg.clientWidth / 2}" y="60" text-anchor="middle" class="lab" style="fill:var(--bad);font-weight:700;font-size:15px">The gas carries drops this small up: not a working column</text>`);
+}
+let colPr = null;
+function winDraw() {
+  const W = winsvg.clientWidth, H = winsvg.clientHeight; if (!W || !H) return;
+  if (g.bad) { winsvg.innerHTML = `<rect x="6" y="6" width="${Math.min(W, H) - 30}" height="${Math.min(W, H) - 30}" style="fill:color-mix(in srgb,var(--gas) 10%,transparent);stroke:var(--ink)"/><text x="${(Math.min(W, H) - 18) / 2}" y="${(Math.min(W, H) - 18) / 2}" text-anchor="middle" style="fill:var(--bad);font-weight:600">no drops stay in the column</text>`; $('winCap').innerHTML = 'The gas rises faster than these drops can fall, so they are blown out of the top.'; return; }
+  const vd = 4 / 3 * Math.PI * Math.pow(p.Rp, 3);
+  let side = 0.01, N = g.eps * side ** 3 / vd;
+  if (N > 500) { side = 0.003; N = g.eps * side ** 3 / vd; }
+  if (N < 3) { side = 0.03; N = g.eps * side ** 3 / vd; }
+  const box = Math.min(W, H) - 30, x0 = (W - box) / 2, y0 = 6, rp = p.Rp / side * box, q = rnd(21), nd = Math.min(600, Math.round(N));
+  let o = `<rect x="${x0}" y="${y0}" width="${box}" height="${box}" style="fill:color-mix(in srgb,var(--gas) 10%,transparent);stroke:var(--ink)" stroke-width="1.5"/>`;
+  for (let i = 0; i < nd; i++) o += `<circle cx="${(x0 + rp + q() * (box - 2 * rp)).toFixed(1)}" cy="${(y0 + rp + q() * (box - 2 * rp)).toFixed(1)}" r="${Math.max(0.8, rp).toFixed(2)}" style="fill:${loadCol(theta(V.ae, p))};stroke:var(--amber)" stroke-width="0.8"/>`;
+  o += `<text x="${W / 2}" y="${y0 + box + 18}" text-anchor="middle">${len(side)} on each side, drops to scale</text>`;
+  winsvg.innerHTML = o;
+  $('winT').textContent = 'Zoom: a ' + len(side) + ' cube of the column';
+  const area = g.a * side ** 3;
+  $('winCap').innerHTML = `At any instant this cube holds about <b>${fmt(N, 2)}</b> drops. Together they fill ${fmt(g.eps * 100, 2)}% of it (ε<sub>L</sub>) and have <b>${area < 1e-4 ? fmt(area * 1e6, 2) + ' mm²' : fmt(area * 1e4, 2) + ' cm²'}</b> of surface, which is a = ${fmt(g.a, 3)} m² per m³ of column. Seen from the side, drops behind each other overlap.`;
+}
+function colAnim(dt) {
+  if (!colGeo || !$('colsvgd')) return;
+  const { s, cx0, cw, y0 } = colGeo, Ltop = y0 - p.L * s, vd = (g.bad ? -0.3 : g.ud) * s, vg = g.ug * s;
+  const ds = $('colsvgd').children, ws = $('colsvgw').children;
+  colDrops.forEach((d, i) => {
+    d.y += vd * dt;
+    if (d.y > y0 - 2) { d.y = Ltop + 6 + (d.y - y0 + 2) % Math.max(1, p.L * s - 8); if (i === 0) { watch.t = 0; d.y = Ltop + 6; } }
+    ds[i].setAttribute('cx', d.x.toFixed(1)); ds[i].setAttribute('cy', d.y.toFixed(1));
+  });
+  watch.t += dt;
+  const wt = $('watchT'); if (wt) { wt.setAttribute('x', cx0 + cw + 6); wt.setAttribute('y', colDrops[0].y + 4); wt.textContent = watch.t.toFixed(1) + ' s'; }
+  colWisps.forEach((w, i) => {
+    w.y -= vg * dt; if (w.y < Ltop + 2) w.y = y0 - 2 - (Ltop + 2 - w.y);
+    const z = (y0 - w.y) / s; let k = 0; while (k < colPr.z.length - 1 && colPr.z[k + 1] < z) k++;
+    ws[i].setAttribute('x1', w.x.toFixed(1)); ws[i].setAttribute('x2', w.x.toFixed(1)); ws[i].setAttribute('y1', w.y.toFixed(1)); ws[i].setAttribute('y2', (w.y + 9).toFixed(1));
+    ws[i].setAttribute('stroke-opacity', (0.15 + 0.85 * colPr.c[k] / CIN).toFixed(2));
+  });
+}
+
+
+// ================================================================ typical ranges shown in the pop-ups
+const RANGE = {
+  ns: 'Tens of kmol for this generic example. At least 0.9 × the CO₂ entering over 8 h ÷ the usable loading (about 21 kmol here); a working design needs more.',
+  alphaT: 'From 0 (fresh) up to the usable loading: about 0.5 for primary amines such as MEA, up to about 1 for sorbents that take one CO₂ per molecule.',
+  cgz: 'From C<sub>g,in</sub> at the bottom down toward C<sub>g</sub>* of the drops at the top.',
+  cgin: 'About 3 to 15 mol% CO₂ for combustion flue gas (natural gas at the low end, coal at the high end): about 1 to 6 mol/m³ at 40 °C.',
+  cgL: 'Must stay below 2 wt% CO₂: about 1.3 mol%, or 0.5 mol/m³, for flue gas at 40 °C.',
+  ug: 'About 0.5 to 3 m/s in spray towers. Faster gas means a narrower column, but drops fall more slowly against it, and above a drop\'s terminal velocity it is carried up.',
+  A: 'Set by the gas flow ÷ the gas velocity you aim for: here about 0.3 to 2 m across.',
+  L: 'A few metres to about 20 m for spray towers; slow sorbents may need much more.',
+  Rp: 'About 0.1 to 1 mm (drops 0.2 to 2 mm across); bigger drops flatten as they fall.',
+  ud: 'About 0.5 to 7 m/s. It has to stay positive: drops falling, not carried up.',
+  QL: 'For this gas flow, about 0.5 to 10 L/s: a few to tens of litres of liquid per m³ of gas.',
+  eps: 'Usually well under 1% in a spray column.',
+  a: 'About 10 to a few hundred m² per m³ of column in spray columns.',
+  N: 'About 0.1 to tens of mmol/(m²·s): highest for fast sorbents and fresh liquid, falling to zero as the drops near equilibrium.',
+  ks: 'About 0.1 mm/s (slow sorbents such as MDEA) to about 10 mm/s (fast amines such as MEA or piperazine).',
+  cstar: 'Near 0 for fresh sorbent; it climbs past the inlet value as the sorbent nears capacity.',
+  keff: 'About 10 s⁻¹ (slow sorbents) to about 10⁵ s⁻¹ (fast amines, fresh).',
+  k2: 'Near 40 °C, from about 10 m³/(kmol·s) for MDEA to about 10⁵ for piperazine; MEA is about 10⁴.',
+  D: 'About 1 to 3 × 10⁻⁹ m²/s in aqueous solutions near 40 °C (2.7 × 10⁻⁹ in pure water); lower in thicker solutions.',
+  H: 'About 1.2 to 3. CO₂ in water: 1.2 at 25 °C and 1.6 at 40 °C; dissolved salts and amines raise it. From H in Pa·m³/mol, divide by RT: 4,130 ÷ (8.314 × 313) ≈ 1.6.',
+  Cs: 'About 1 to 5 mol/L (30 wt% MEA is about 5 mol/L).',
+  dt: 'Your choice, not this page\'s: small enough that α<sub>T</sub> changes little in one step, or let an ODE solver choose.',
+  DL: 'About 0.3 to 1 × 10⁻⁹ m²/s for sorbent species, lower in concentrated solutions.'
+};
+RANGE.alpha = RANGE.alphas = RANGE.alphaT;
+
+// ================================================================ view 1: big picture
+const ovs = $('ovs');
+let ovDrops = null;
+function hot(key, x, y, w, label, col, lx, ly) {
+  const ex = lx < x ? x : lx > x + w ? x + w : x + w / 2, ey = ly < y ? y : y + 32;
+  return `<g data-info="${key}" tabindex="0" role="button" style="cursor:pointer">` + (lx !== null ? `<line x1="${ex}" y1="${ey}" x2="${lx}" y2="${ly}" style="stroke:var(${col})" stroke-width="1.5"/><circle cx="${lx}" cy="${ly}" r="3.5" style="fill:var(${col})"/>` : '') +
+    `<rect x="${x}" y="${y}" width="${w}" height="32" rx="16" style="fill:var(--bg);stroke:var(${col})" stroke-width="2"/><text x="${x + w / 2}" y="${y + 21}" text-anchor="middle" style="fill:var(${col});font-weight:600;font-size:14px">${label}</text></g>`;
+}
+function ovDraw() {
+  const lc = loadCol(theta(V.ae, p));
+  let o = `<defs><marker id="oah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--mut)"/></marker><linearGradient id="ovg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--gas);stop-opacity:.6"/><stop offset="1" style="stop-color:var(--gas);stop-opacity:.06"/></linearGradient></defs>`;
+  o += `<path d="M105,280 V78 H326" fill="none" style="stroke:var(--mut)" stroke-width="3" marker-end="url(#oah)"/><circle cx="105" cy="180" r="14" style="fill:var(--bg);stroke:var(--mut)" stroke-width="2.5"/><path d="M99,172L113,180L99,188z" style="fill:var(--mut)"/><text x="98" y="210" text-anchor="end" class="lab">pump</text>`;
+  o += `<rect x="330" y="60" width="100" height="330" rx="4" fill="url(#ovg)"/><g id="ovd" style="fill:${lc};stroke:rgba(0,0,0,.3)"></g><rect x="330" y="60" width="100" height="330" rx="4" fill="none" style="stroke:var(--ink)" stroke-width="2.5"/><rect x="338" y="72" width="84" height="8" rx="2" style="fill:var(--mut)"/>`;
+  o += `<path d="M380,58 V14" style="stroke:var(--blue)" stroke-width="3" marker-end="url(#oah)"/><text x="390" y="26" class="lab" style="fill:var(--blue)">gas out, z = L</text>`;
+  o += `<path d="M600,376 H434" style="stroke:var(--blue)" stroke-width="3" marker-end="url(#oah)"/><text x="598" y="366" text-anchor="end" class="lab" style="fill:var(--blue)">gas in, z = 0</text>`;
+  o += `<path d="M330,382 H182" style="stroke:var(--mut)" stroke-width="3" marker-end="url(#oah)"/>`;
+  o += `<rect x="40" y="330" width="130" height="78" style="fill:${lc}"/><path d="M40,280 V408 H170 V280" fill="none" style="stroke:var(--ink)" stroke-width="2.5"/><text x="105" y="428" text-anchor="middle" class="ink">Holding tank</text><text x="380" y="410" text-anchor="middle" class="ink">Absorber</text>`;
+  // one drop in the absorber, enlarged: the sorbent inside it carries loading alpha
+  const dx = 372, dy = 196, mx = 236, my = 178, mr = 52;
+  o += `<line x1="${dx - 4}" y1="${dy - 5}" x2="${mx + mr * 0.6}" y2="${my - mr * 0.8}" style="stroke:var(--amber)" stroke-width="1.5"/><line x1="${dx - 4}" y1="${dy + 5}" x2="${mx + mr * 0.6}" y2="${my + mr * 0.8}" style="stroke:var(--amber)" stroke-width="1.5"/>`;
+  o += `<circle cx="${mx}" cy="${my}" r="${mr}" style="fill:color-mix(in srgb,${lc} 30%,var(--bg));stroke:var(--amber)" stroke-width="2.5"/>`;
+  const spots = [[-26, -20], [2, -28], [26, -12], [-30, 10], [-4, 4], [22, 18], [-12, 30], [12, 36]], nb = Math.round(spots.length * theta(V.ae, p));
+  spots.forEach((s, i) => { o += sorb(mx + s[0], my + s[1] + 4, i < nb, 1); });
+  o += `<circle cx="${dx}" cy="${dy}" r="6" style="fill:${lc};stroke:var(--ink)" stroke-width="2"/>`;
+  o += hot('alpha', 140, 240, 192, 'α(z,t): in each drop', '--amber', null, null);
+  o += hot('cgz', 460, 160, 168, 'C' + '<tspan baseline-shift="sub" font-size="10">g</tspan>(z,t): in the gas', '--blue', 420, 130);
+  o += hot('alphaT', 186, 300, 132, 'α' + '<tspan baseline-shift="sub" font-size="10">T</tspan>(t): tank', '--amber', 150, 350);
+  o += `<path d="M450,370 V100" style="stroke:var(--mut)" stroke-width="1.2" marker-end="url(#oah)"/><text x="458" y="112">z</text>`;
+  ovs.innerHTML = o;
+  ovDrops = null;
+  const td = p.L / g.ud, t01 = 0.1 * p.ns / FIN;
+  const pos = t => Math.min(97, Math.max(3, (Math.log10(t) + 0.2) / 5.5 * 100));
+  $('tl').innerHTML = `<div class="ax"></div>` + [[1, '1 s'], [60, '1 min'], [3600, '1 h'], [86400, '1 day']].map(q => `<span class="tk" style="left:${pos(q[0])}%">${q[1]}</span>`).join('') +
+    `<span class="mk" style="left:${pos(td)}%;color:var(--blue)">a drop falls through</span><span class="mk" style="left:${pos(t01)}%;color:var(--amber)">α<sub>T</sub> rises 0.1</span>`;
+  $('tlText').innerHTML = `Drops enter the top of the absorber straight from the tank, so their loading there is α<sub>T</sub>. A drop falls through in about <b>${dur(td)}</b>, while α<sub>T</sub> rises by 0.1 only every <b>${dur(t01)}</b>, even if all the CO₂ were captured. So over any short snapshot the drops' inlet loading, α(L,t) = α<sub>T</sub>, is effectively fixed, and the column can be solved as steady for that snapshot.`;
+}
+function ovAnim(dt) {
+  const g0 = $('ovd'); if (!g0) return;
+  if (!ovDrops) { const q = rnd(3); ovDrops = Array.from({ length: 26 }, () => ({ x: 338 + q() * 84, y: 86 + q() * 300 })); g0.innerHTML = ovDrops.map(() => '<circle r="3"/>').join(''); }
+  const v = 40 * Math.sqrt(g.ud);
+  ovDrops.forEach((d, i) => { d.y += v * dt; if (d.y > 386) d.y = 86; g0.children[i].setAttribute('cx', d.x.toFixed(1)); g0.children[i].setAttribute('cy', d.y.toFixed(1)); });
+}
+
+// ================================================================ view 3: drop surface, each term pointing at what it describes
+const slab = $('slabsvg');
+$('rx').innerHTML = `<svg viewBox="-8 -12 16 24">${co2(0, 0)}</svg>CO₂ + <svg viewBox="-9 -12 18 24">${sorb(0, 0, 0)}</svg>S → <svg viewBox="-9 -17 18 29">${sorb(0, 0, 1)}</svg>S·CO₂`;
+function tagRow(tags, x0, x1, y, below, nar) {
+  const h = 28, plain = s => s.replace(/<[^>]+>/g, '');
+  let full = !nar;
+  const width = t => 24 + 8.2 * plain(t.sym).length + (full ? 7.4 * (plain(t.text).length + 1) : 0);
+  tags.sort((a, b) => a.fx - b.fx);
+  if (tags.reduce((s, t) => s + width(t) + 8, 0) > x1 - x0) full = false;
+  const w = tags.map(width), xs = tags.map((t, i) => t.fx - w[i] / 2);
+  for (let i = 0; i < xs.length; i++) xs[i] = Math.max(xs[i], i ? xs[i - 1] + w[i - 1] + 8 : x0);
+  for (let i = xs.length - 1; i >= 0; i--) xs[i] = Math.min(xs[i], (i < xs.length - 1 ? xs[i + 1] - 8 : x1) - w[i]);
+  return tags.map((t, i) => {
+    const cx = xs[i] + w[i] / 2, ey = below ? y : y + h;
+    return `<g data-info="${t.info}" tabindex="0" role="button" style="cursor:pointer"><line x1="${cx}" y1="${ey}" x2="${t.fx}" y2="${t.fy}" style="stroke:var(${t.col})" stroke-width="1.5"/><circle cx="${t.fx}" cy="${t.fy}" r="3.5" style="fill:var(${t.col})"/>` +
+      `<rect x="${xs[i]}" y="${y}" width="${w[i]}" height="${h}" rx="14" style="fill:var(--bg);stroke:var(${t.col})" stroke-width="2"/>` +
+      `<text x="${xs[i] + 12}" y="${y + 19}" style="font-size:14px"><tspan style="fill:var(${t.col});font-weight:700">${t.sym}</tspan>${full ? `<tspan dx="7" style="fill:var(--ink)">${t.text}</tspan>` : ''}</text></g>`;
+  }).join('');
+}
+function place(n, x0, x1, y0, y1, taken, dmin, seed) {
+  const q = rnd(seed), out = [];
+  for (let tries = 0; out.length < n && tries < n * 60; tries++) {
+    const x = x0 + q() * (x1 - x0), y = y0 + q() * (y1 - y0);
+    if (taken.concat(out).every(t => Math.hypot(t[0] - x, t[1] - y) > dmin)) out.push([x, y]);
+  }
+  return out;
+}
+function surfDraw() {
+  const W = slab.clientWidth, H = slab.clientHeight; if (!W || !H) return;
+  const nar = W < 700, band = 54, chain = nar ? 0 : Math.min(170, W * 0.15);
+  const sx0 = chain + (nar ? 4 : 18), sx1 = W - 6, sy0 = band, sy1 = H - band;
+  const xi = sx0 + (sx1 - sx0) * 0.33, pxum = (sx1 - xi) / 2;
+  const aT = V.ae, th = theta(aT, p), ke = keff(aT, p), del = Math.sqrt(p.D / ke), delpx = Math.max(16, Math.min((sx1 - xi) * 0.8, del * 1e6 * pxum));
+  const cs = cstar(aT, p), lc = loadCol(th);
+  const by = sy1 - 14, hh = Math.min(62, (sy1 - sy0) * 0.25), cg = hh, ci = hh / p.H, cb = Math.max(2, hh * mol(cs) / GAS.yin / p.H);
+  const mtop = sy0 + 46, mbot = by - hh - 14, ymid = (mtop + mbot) / 2, k = nar ? 0.85 : 1;
+  let o = `<defs><marker id="smi" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--ink)"/></marker><marker id="smt" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--teal)"/></marker></defs>`;
+  if (!nar) {                                                     // where we are: column, one drop, a sliver of its surface
+    const dy = (sy0 + sy1) / 2, dc = chain * 0.6, dr = Math.min(40, chain * 0.22);
+    o += `<rect x="8" y="${sy0 + 10}" width="20" height="${sy1 - sy0 - 20}" rx="3" style="fill:color-mix(in srgb,var(--gas) 18%,transparent);stroke:var(--ink)"/>`;
+    for (let i = 0; i < 10; i++) o += `<circle cx="${14 + (i * 7) % 10}" cy="${sy0 + 24 + i * (sy1 - sy0 - 40) / 10}" r="2.3" style="fill:${lc}"/>`;
+    o += `<line x1="28" y1="${dy - 10}" x2="${dc - dr * 0.7}" y2="${dy - dr * 0.7}" style="stroke:var(--line)"/><line x1="28" y1="${dy + 2}" x2="${dc - dr * 0.7}" y2="${dy + dr * 0.7}" style="stroke:var(--line)"/>`;
+    o += `<circle cx="${dc}" cy="${dy}" r="${dr}" style="fill:${lc};stroke:var(--amber)" stroke-width="2"/><rect x="${dc - dr - 5}" y="${dy - 5}" width="10" height="10" fill="none" style="stroke:var(--ink)" stroke-width="1.5"/>`;
+    o += `<line x1="${dc - dr + 5}" y1="${dy - 5}" x2="${sx0}" y2="${sy0}" style="stroke:var(--line)"/><line x1="${dc - dr + 5}" y1="${dy + 5}" x2="${sx0}" y2="${sy1}" style="stroke:var(--line)"/>`;
+    o += `<text x="${dc}" y="${dy + dr + 18}" text-anchor="middle">one drop</text><text x="${dc}" y="${dy + dr + 34}" text-anchor="middle">${fmt(p.Rp * 2000, 2)} mm across</text>`;
+  }
+  o += `<rect x="${sx0}" y="${sy0}" width="${xi - sx0}" height="${sy1 - sy0}" style="fill:color-mix(in srgb,var(--gas) 14%,var(--bg))"/>`;
+  o += `<rect x="${xi}" y="${sy0}" width="${sx1 - xi}" height="${sy1 - sy0}" style="fill:color-mix(in srgb,${lc} 20%,var(--bg))"/>`;
+  o += `<rect x="${xi}" y="${sy0}" width="${delpx}" height="${sy1 - sy0}" style="fill:var(--amber);fill-opacity:.2"/>`;
+  o += `<line x1="${xi}" x2="${xi}" y1="${sy0}" y2="${sy1}" style="stroke:var(--amber)" stroke-width="3"/>`;
+  o += `<text x="${sx0 + 6}" y="${sy0 + 18}" class="ink">gas</text><text x="${sx1 - 6}" y="${sy0 + 18}" text-anchor="end" class="ink">${nar ? 'liquid' : 'liquid inside the drop'}, α = ${aT.toFixed(2)}</text>`;
+  o += `<text x="${xi + delpx + 6}" y="${sy0 + 36}" class="lab" style="fill:var(--amber);font-weight:600">${nar ? 'layer' : 'reaction layer'} ≈ ${len(del)}</text>`;
+  // CO2 concentration across the surface: steps down by H as it dissolves, then is reacted away
+  const pts = [[sx0 + 6, by - cg], [xi, by - cg]], pts2 = [];
+  for (let i = 0; i <= 60; i++) { const x = i / 60 * (sx1 - xi); pts2.push([xi + x, by - (cb + (ci - cb) * Math.exp(-x / (delpx / 2.2)))]); }
+  o += `<path d="${line(pts)}" fill="none" style="stroke:var(--blue)" stroke-width="2.5"/><path d="${line(pts2)}" fill="none" style="stroke:var(--blue)" stroke-width="2.5"/><line x1="${xi}" x2="${xi}" y1="${by - cg}" y2="${by - ci}" style="stroke:var(--violet)" stroke-width="3"/>`;
+  o += `<text x="${sx0 + 6}" y="${by - cg - 7}" class="lab" style="fill:var(--blue)">CO₂ concentration</text>`;
+  o += `<line x1="${sx1 - pxum / 2}" x2="${sx1 - 6}" y1="${sy1 - 3}" y2="${sy1 - 3}" style="stroke:var(--ink)" stroke-width="2"/><text x="${sx1 - pxum / 2 - 6}" y="${sy1 + 1}" text-anchor="end" class="lab">0.5 µm</text>`;
+  // the featured molecules each label points at
+  const fCg = [sx0 + (xi - sx0) * 0.5, mtop + 6], fAl = [xi + delpx + (sx1 - xi - delpx) * 0.5, mtop + 10];
+  const fD = [xi + delpx * 0.6, ymid - 30], fRx = [xi + delpx * 0.55, ymid + 36], fN = [xi - 22, ymid - 6];
+  o += co2(fCg[0], fCg[1], k) + sorb(fAl[0], fAl[1], true, k);
+  o += `<path d="M${xi - 58},${ymid}H${xi + 10}" style="stroke:var(--ink)" stroke-width="8" marker-end="url(#smi)"/>`;
+  o += co2(xi + 8, fD[1], 0.8) + `<path d="M${xi + 16},${fD[1]}H${Math.max(xi + 22, xi + delpx - 4)}" style="stroke:var(--teal)" stroke-width="2" marker-end="url(#smt)"/>`;
+  o += `<circle cx="${fRx[0]}" cy="${fRx[1]}" r="13" fill="none" style="stroke:var(--rx)" stroke-width="2" stroke-dasharray="3 2"/>` + co2(fRx[0] - 7, fRx[1], 0.75) + sorb(fRx[0] + 5, fRx[1], false, 0.75);
+  const taken = [fCg, fAl, fD, fRx, [xi - 30, ymid]];
+  place(nar ? 5 : 9, sx0 + 12, xi - 14, mtop, mbot, taken, 26, 41).forEach(q => { o += co2(q[0], q[1], k); });
+  const sites = place(nar ? 14 : 26, xi + delpx + 14, sx1 - 14, mtop, mbot, taken, 26, 31), nb = Math.round((sites.length + 1) * th) - 1;
+  sites.forEach((q, i) => { o += sorb(q[0], q[1], i < nb, k); });
+  // labels, each pointing at what it describes
+  o += tagRow([
+    { sym: 'C' + '<tspan baseline-shift="sub" font-size="10">g</tspan>', text: 'CO₂ in the gas', col: '--blue', fx: fCg[0], fy: fCg[1] - 6, info: 'cgz' },
+    { sym: 'N', text: 'CO₂ crossing the surface', col: '--ink', fx: fN[0], fy: fN[1], info: 'N' },
+    { sym: 'D' + '<tspan baseline-shift="sub" font-size="10">CO₂</tspan>', text: 'dissolved CO₂ spreading in', col: '--teal', fx: fD[0], fy: fD[1] - 4, info: 'D' },
+    { sym: 'α', text: 'share of sites holding a CO₂', col: '--amber', fx: fAl[0], fy: fAl[1] - 18, info: 'alpha' }], sx0, sx1, sy0 - 44, false, nar);
+  o += tagRow([
+    { sym: 'H', text: 'step down as CO₂ dissolves', col: '--violet', fx: xi, fy: by - (cg + ci) / 2, info: 'H' },
+    { sym: 'k' + '<tspan baseline-shift="sub" font-size="10">eff</tspan>(α)', text: 'CO₂ reacting with free sorbent', col: '--rx', fx: fRx[0], fy: fRx[1] + 13, info: 'keff' },
+    { sym: 'C' + '<tspan baseline-shift="sub" font-size="10">g</tspan>*(α)', text: 'gas in equilibrium with this liquid', col: '--amber', fx: sx1 - 40, fy: by - cb, info: 'cstar' }], sx0, sx1, sy1 + 16, true, nar);
+  slab.innerHTML = o;
+  $('slabCap').innerHTML = `Drawn for a drop at loading α = ${aT.toFixed(2)}. The window shows 2 µm of liquid next to the surface, to scale; the whole drop is ${fmt(p.Rp * 2000, 2)} mm across. Near the right edge the dissolved CO₂ levels off at the value in equilibrium with the liquid, C<sub>g</sub>*/H. Click a label for more.`;
+  // the example table: what a progress-report speciation gives, and what follows from it
+  const rows = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8].map(a => `<tr><td>${a.toFixed(1)}</td><td class="sp">${fmt(pstar(a, p) / 1000, 2)}</td><td class="sp">${(p.Cs * (1 - theta(a, p)) / 1000).toFixed(2)}</td><td>${pct(mol(cstar(a, p)))}</td><td>${fmt(keff(a, p), 3)}</td><td>${(ks(a, p) * 1000).toFixed(2)}</td></tr>`).join('');
+  $('extab').innerHTML = `<thead><tr><th></th><th colspan="2" class="c-liq">from your speciation</th><th colspan="3">worked out from those</th></tr><tr><th>α</th><th>p* (kPa)</th><th>[S] free (mol/L)</th><th>C<sub>g</sub>* (mol%)</th><th>k<sub>eff</sub> (s⁻¹)</th><th>k<sub>s</sub> (mm/s)</th></tr></thead><tbody>${rows}</tbody>`;
+}
+
+// ================================================================ view 4: tank, a CO2 balance that updates alpha_T
+function sci(x) {
+  if (!isFinite(x) || x === 0) return fmt(x, 2);
+  const e = Math.floor(Math.log10(Math.abs(x))), m = x / Math.pow(10, e), sup = String(e).split('').map(c => '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'['-0123456789'.indexOf(c)]).join('');
+  return (e >= -2 && e <= 3) ? fmt(x, 2) : m.toFixed(1) + '×10' + sup;
+}
+function tankDraw() {
+  const sv = $('tanksvg'), aT = V.ae, lc = loadCol(theta(aT, p));
+  const out = column(aT, p, g, false), fin = FIN, fout = Math.max(0, GAS.Qg * out), fab = fin - GAS.Qg * out;
+  const wid = f => 3 + 11 * Math.max(0, f) / fin;
+  let o = '<defs>' + [['kb', '--blue'], ['kg', '--gas'], ['ka', '--amber'], ['km', '--mut']].map(m => `<marker id="${m[0]}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="2.4" markerHeight="2.4" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(${m[1]})"/></marker>`).join('') +
+    `<linearGradient id="tkg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--gas);stop-opacity:.5"/><stop offset="1" style="stop-color:var(--gas);stop-opacity:.06"/></linearGradient></defs>`;
+  o += `<rect x="22" y="50" width="480" height="358" rx="14" fill="none" style="stroke:var(--ink)" stroke-opacity=".55" stroke-width="1.5" stroke-dasharray="7 6"/>`;
+  o += `<path d="M115,236 V100 H312" fill="none" style="stroke:var(--mut)" stroke-width="3" marker-end="url(#km)"/><circle cx="115" cy="170" r="13" style="fill:var(--bg);stroke:var(--mut)" stroke-width="2.5"/><path d="M109,163L122,170L109,177z" style="fill:var(--mut)"/><text x="132" y="90" class="lab">pumped to the spray</text>`;
+  o += `<rect x="320" y="86" width="80" height="264" rx="4" fill="url(#tkg)"/>`;
+  const q = rnd(7); for (let i = 0; i < 16; i++) o += `<circle cx="${(328 + q() * 64).toFixed(1)}" cy="${(112 + q() * 226).toFixed(1)}" r="3" style="fill:${lc};stroke:rgba(0,0,0,.3)"/>`;
+  o += `<rect x="320" y="86" width="80" height="264" rx="4" fill="none" style="stroke:var(--ink)" stroke-width="2.5"/><rect x="326" y="96" width="68" height="7" rx="2" style="fill:var(--mut)"/><text x="360" y="372" text-anchor="middle" class="ink">absorber</text>`;
+  o += `<rect x="50" y="256" width="130" height="90" style="fill:${lc}"/><path d="M50,236 V346 H180 V236" fill="none" style="stroke:var(--ink)" stroke-width="2.5"/>`;
+  o += `<path d="M318,334 H190" style="stroke:var(--amber)" stroke-width="${wid(fab)}" marker-end="url(#ka)"/><text x="252" y="${334 - wid(fab) / 2 - 8}" text-anchor="middle" class="lab" style="fill:var(--amber);font-weight:600">captured CO₂</text>`;
+  o += `<path d="M636,330 H410" style="stroke:var(--blue)" stroke-width="${wid(fin)}" marker-end="url(#kb)"/><text x="632" y="286" text-anchor="end" class="lab" style="fill:var(--blue);font-weight:600">u${'<tspan baseline-shift="sub" font-size="10">g</tspan>'}A C${'<tspan baseline-shift="sub" font-size="10">g,in</tspan>'}</text><text x="632" y="304" text-anchor="end" class="lab" style="fill:var(--blue)">in ${fmt(fin, 3)} mol/s</text>`;
+  if (fout > 0.004) o += `<path d="M360,84 V10" style="stroke:var(--gas)" stroke-width="${wid(fout)}" marker-end="url(#kg)"/>`;
+  o += `<text x="374" y="22" class="lab" style="font-weight:600;fill:var(--ink)">u${'<tspan baseline-shift="sub" font-size="10">g</tspan>'}A C${'<tspan baseline-shift="sub" font-size="10">g</tspan>'}(L,t)</text><text x="374" y="40" class="lab">out ${fmt(fout, 3)} mol/s</text>`;
+  o += `<text x="115" y="374" text-anchor="middle" style="fill:var(--amber);font-weight:700;font-size:15px">n${'<tspan baseline-shift="sub" font-size="10">s</tspan>'} dα${'<tspan baseline-shift="sub" font-size="10">T</tspan>'}/dt</text><text x="115" y="394" text-anchor="middle" class="lab" style="fill:var(--amber)">into the sorbent ${fmt(fab, 3)} mol/s</text>`;
+  sv.innerHTML = o;
+  const rate = (fin - GAS.Qg * out) / p.ns, td = p.L / g.ud;
+  $('bal').innerHTML = [['c-gas', 'CO₂ in with the gas, at the bottom', 'u<sub>g</sub>A C<sub>g,in</sub>', fin], ['', 'CO₂ out with the gas, at the top', 'u<sub>g</sub>A C<sub>g</sub>(L,t)', fout], ['c-liq', 'CO₂ into the sorbent', 'n<sub>s</sub> dα<sub>T</sub>/dt', fab]]
+    .map(r => `<div class="br"><span>${r[1]}</span><span class="sy ${r[0]}">${r[2]}</span><b>${fmt(r[3], 3)} mol/s</b></div>`).join('');
+  $('bsum').innerHTML = `<span class="c-gas">in</span> = out + <span class="c-liq">into the sorbent</span><br>${fmt(fin, 3)} = ${fmt(fout, 3)} + ${fmt(fab, 3)} mol/s`;
+  $('bcap').innerHTML = g.bad ? `<b style="color:var(--bad)">The column design on page 2 does not work: the gas carries the drops up.</b>` : `Snapshot at α<sub>T</sub> = ${aT.toFixed(2)}, with the column design from page 2 and N from Equation 3.`;
+  $('bplug').innerHTML = `dα<sub>T</sub>/dt = (${fmt(fin, 3)} − ${fmt(fout, 3)}) mol/s ÷ ${fmt(p.ns, 3)} mol<br>= ${sci(rate)} per second (${fmt(rate * 3600, 2)} per hour)`;
+  $('btime').innerHTML = `A drop falls through the absorber in ${dur(td)}. In that time α<sub>T</sub>, the loading of the drops entering at the top, rises by only ${sci(rate * td)}. So each snapshot of the column sees a fixed inlet loading, and only the tank is stepped forward in time.`;
+}
+
+// ================================================================ view 5: the loop, one step at a time
+const DT = 1800, NP = Math.round(TEND / DT);
+const loopS = { t: 0, aT: 0, next: 1, pass: 0, hist: [], steps: [], P: null, prog: 0, anim: false, auto: false, acc: 0 };
+const NAMES = { 1: 'evaluate Governing Equation 3', 2: 'solve Governing Equation 2', 3: 'take the outlet', 4: 'solve Governing Equation 1' };
+function loopReset() { Object.assign(loopS, { t: 0, aT: 0, next: 1, pass: 0, hist: [], steps: [], P: null, prog: 0, anim: false, auto: false, acc: 0 }); loopRender(); }
+function doStep() {
+  const L = loopS, k = L.next; if (!k || L.anim || g.bad) return;
+  if (k === 1) { L.pass++; L.P = { aT: L.aT, t: L.t, cs: cstar(L.aT, p), k: ks(L.aT, p) }; L.next = 2; }
+  else if (k === 2) { L.P.pr = column(L.aT, p, g, true); L.anim = true; L.prog = 0; }
+  else if (k === 3) { L.P.out = L.P.pr.out; L.hist.push({ t: L.t, aT: L.aT, y: mol(L.P.out) }); if (L.t >= TEND - 1) { L.next = 0; L.auto = false; } else L.next = 4; }
+  else if (k === 4) { L.aT += DT * GAS.Qg * (CIN - L.P.out) / p.ns; L.t += DT; L.P.aNew = L.aT; L.P.tNew = L.t; L.steps.push({ t: L.t, aT: L.aT }); L.next = 1; }
+  loopRender();
+}
+const S = (a, b) => a + '<sub>' + b + '</sub>';
+function loopRender() {
+  const L = loopS, P = L.P, done = L.next === 0, fresh = L.next === 1;
+  const d = [P && !fresh, P && P.pr && !L.anim, P && P.out !== undefined, P && P.aNew !== undefined];
+  [1, 2, 3, 4].forEach(k => { const el = $('sc' + k); el.classList.toggle('next', L.next === k && !L.anim && !L.auto); el.classList.toggle('done', !!d[k - 1] && L.next !== k); });
+  $('u1').innerHTML = `<span class="vt">${S('α', 'T')}</span> = ${(fresh || !P ? L.aT : P.aT).toFixed(3)}`;
+  $('g1').innerHTML = d[0] ? `<span class="vt">${S('C', 'g')}*</span> = ${pct(mol(P.cs))}, <span class="vt">${S('k', 's')}</span> = ${fmt(P.k * 1000, 3)} mm/s` : `<span class="vt">${S('C', 'g')}*(${S('α', 'T')})</span>, <span class="vt">${S('k', 's')}(${S('α', 'T')})</span>`;
+  $('u2').innerHTML = `${S('C', 'g,in')}, <span class="vt">${S('k', 's')}</span>, <span class="vt">${S('C', 'g')}*</span>, a, ${S('u', 'g')}`;
+  $('g2').innerHTML = d[1] ? `<span class="vz">${S('C', 'g')}(z)</span>: ${pct(GAS.yin)} at z = 0 to ${pct(mol(P.pr.out))} at z = L` : (L.anim ? 'working up the column…' : `<span class="vz">${S('C', 'g')}(z)</span> for z = 0 to L`);
+  $('u3').innerHTML = `<span class="vz">${S('C', 'g')}(z)</span> at z = L`;
+  $('g3').innerHTML = d[2] ? `<span class="vt">${S('C', 'g')}(L,t)</span> = ${pct(mol(P.out))}` : `<span class="vt">${S('C', 'g')}(L,t)</span>`;
+  $('u4').innerHTML = `${S('C', 'g,in')}, <span class="vt">${S('C', 'g')}(L,t)</span>, ${S('n', 's')}, ${S('u', 'g')}A, Δt`;
+  $('g4').innerHTML = d[3] ? `<span class="vt">${S('α', 'T')}</span> = ${P.aNew.toFixed(3)} at t = ${hm(P.tNew)}` : `<span class="vt">${S('α', 'T')}(t + Δt)</span>`;
+  const nb = $('lnext'); nb.textContent = done ? 'Run complete' : 'Next: ' + NAMES[L.next]; nb.disabled = done || L.anim || L.auto || g.bad;
+  $('lauto').disabled = done || L.auto || g.bad;
+  $('lstat').innerHTML = done ? `Run complete: <b>${L.hist.length}</b> column solves, <b>${L.steps.length}</b> tank steps. Peak outlet <b>${pct(Math.max(...L.hist.map(h => h.y)))}</b>, <b>${(100 * p.ns * L.aT / (FIN * TEND)).toFixed(1)}%</b> of the CO₂ captured.`
+    : `Pass <b>${Math.max(1, L.pass + (fresh && L.pass ? 1 : 0))}</b> of ${NP + 1} · t = <b>${hm(L.t)}</b> · carried between passes: t and ${S('α', 'T')}`;
+  if (g.bad) $('lstat').innerHTML = '<b style="color:var(--bad)">This column design does not work: the gas carries the drops up. Change the drop size or column diameter on page 2.</b>';
+  $('lcolT').textContent = 'The column at t = ' + hm(P && !fresh ? P.t : L.t);
+  loopDraw();
+}
+function loopDraw() {
+  const L = loopS, P = L.P, fresh = L.next === 1;
+  const pr = P && P.pr && !fresh ? P.pr : { z: [0, p.L], c: [CIN, CIN], cs: cstar(L.aT, p), out: CIN, ell: Infinity };
+  colDraw($('lcolsvg'), pr, P && P.pr && !fresh ? (L.anim ? L.prog : 1) : 0, { person: false, aT: P && !fresh ? P.aT : L.aT });
+  const sv = $('ltanksvg'), W = sv.clientWidth, H = sv.clientHeight;
+  if (W && H) {
+    const tw = Math.min(W - 30, 140), th = Math.min(H - 90, 190), x = (W - tw) / 2, y0 = H - 50;
+    sv.innerHTML = `<rect x="${x}" y="${y0 - th * 0.85}" width="${tw}" height="${th * 0.85}" style="fill:${loadCol(theta(L.aT, p))}"/><path d="M${x},${y0 - th}V${y0}H${x + tw}V${y0 - th}" fill="none" style="stroke:var(--ink)" stroke-width="2.5"/>` +
+      `<text x="${W / 2}" y="${y0 + 22}" text-anchor="middle" class="ink" style="font-size:16px">α${'<tspan baseline-shift="sub" font-size="11">T</tspan>'} = ${L.aT.toFixed(3)}</text><text x="${W / 2}" y="${y0 + 40}" text-anchor="middle">t = ${hm(L.t)}</text>`;
+  }
+  const sp = $('lplot'), Wp = sp.clientWidth, Hp = sp.clientHeight;
+  if (Wp && Hp) {
+    const nar = Wp < 460, ml = 44, mr = 12, mt = 24, gap = 40, mb = 32, h1 = (Hp - mt - mb - gap) / 2, top2 = mt + h1 + gap;
+    const X = t => ml + (Wp - ml - mr) * t / TEND;
+    const ymx = Math.max(1.8, 1.15 * Math.max(0, ...L.hist.map(h => 100 * h.y)));
+    const amx = Math.max(0.2, 1.15 * Math.max(L.aT, ...L.hist.map(h => h.aT)));
+    const Y1 = v => mt + h1 - h1 * Math.min(v, ymx) / ymx, Y2 = v => top2 + h1 - h1 * v / amx;
+    let o = '';
+    for (let h = 0; h <= 8; h++) o += `<line x1="${X(h * 3600)}" x2="${X(h * 3600)}" y1="${mt}" y2="${mt + h1}" style="stroke:var(--line)"/><line x1="${X(h * 3600)}" x2="${X(h * 3600)}" y1="${top2}" y2="${top2 + h1}" style="stroke:var(--line)"/>` + (nar && h % 2 ? '' : `<text x="${X(h * 3600)}" y="${top2 + h1 + 16}" text-anchor="middle">${h}</text>`);
+    ticks(0, ymx, 3).forEach(v => { o += `<line x1="${ml}" x2="${Wp - mr}" y1="${Y1(v)}" y2="${Y1(v)}" style="stroke:var(--line)"/><text x="${ml - 6}" y="${Y1(v) + 4}" text-anchor="end">${v}</text>`; });
+    ticks(0, amx, 3).forEach(v => { o += `<line x1="${ml}" x2="${Wp - mr}" y1="${Y2(v)}" y2="${Y2(v)}" style="stroke:var(--line)"/><text x="${ml - 6}" y="${Y2(v) + 4}" text-anchor="end">${v}</text>`; });
+    o += `<text x="2" y="${mt - 9}" class="ink">Outlet ${sub('C', 'g')}(L,t), mol%</text><text x="2" y="${top2 - 9}" class="ink">Tank loading ${sub('α', 'T')}(t)</text><text x="${(ml + Wp - mr) / 2}" y="${Hp - 2}" text-anchor="middle">time (h)</text>`;
+    o += `<line x1="${ml}" x2="${Wp - mr}" y1="${Y1(GAS.ylim * 100)}" y2="${Y1(GAS.ylim * 100)}" style="stroke:var(--bad)" stroke-width="1.5"/><text x="${Wp - mr}" y="${Y1(GAS.ylim * 100) - 5}" text-anchor="end" class="lab" style="fill:var(--bad)">2 wt% limit</text>`;
+    o += `<path d="${line(L.hist.map(h => [X(h.t), Y1(100 * h.y)]))}" fill="none" style="stroke:var(--blue)" stroke-width="2"/>` + L.hist.map(h => `<circle cx="${X(h.t)}" cy="${Y1(100 * h.y)}" r="4" style="fill:var(--blue)"/>`).join('');
+    const ha = [{ t: 0, aT: 0 }].concat(L.steps);
+    o += `<path d="${line(ha.map(h => [X(h.t), Y2(h.aT)]))}" fill="none" style="stroke:var(--amber)" stroke-width="2"/>` + ha.map(h => `<circle cx="${X(h.t)}" cy="${Y2(h.aT)}" r="4" style="fill:var(--amber)"/>`).join('');
+    sp.innerHTML = o;
+  }
+}
+function loopAnim(dt) {
+  const L = loopS;
+  if (L.anim) { L.prog += dt / (L.auto ? 0.15 : 0.9); if (L.prog >= 1) { L.prog = 1; L.anim = false; L.next = 3; loopRender(); } else loopDraw(); return; }
+  if (L.auto && L.next) { L.acc += dt; if (L.acc > 0.05) { L.acc = 0; doStep(); } }
+}
+$('lnext').addEventListener('click', doStep);
+[1, 2, 3, 4].forEach(k => $('sc' + k).addEventListener('click', () => { if (loopS.next === k && !loopS.auto) doStep(); }));
+$('lauto').addEventListener('click', () => { loopS.auto = true; loopRender(); });
+$('lreset').addEventListener('click', loopReset);
+
+// ================================================================ views 6 and 7: refinement sketches (not computed: they show the idea)
+function sketch(mode) {
+  const q = rnd(13), top = 56, bot = 290, x0 = 46, x1 = 114;
+  let o = `<defs><marker id="skm${mode}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0L10,5L0,10z" style="fill:var(--blue)"/></marker><linearGradient id="skg${mode}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--gas);stop-opacity:.55"/><stop offset="1" style="stop-color:var(--gas);stop-opacity:.06"/></linearGradient>`;
+  if (mode === 'r2') for (let b = 0; b < 6; b++) o += `<radialGradient id="rg${b}"><stop offset="0" style="stop-color:${loadCol(0.3 + 0.03 * b)}"/><stop offset="0.55" style="stop-color:${loadCol(0.3 + 0.06 * b)}"/><stop offset="1" style="stop-color:${loadCol(0.3 + 0.13 * b)}"/></radialGradient>`;
+  o += `</defs><rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bot - top}" rx="3" fill="url(#skg${mode})"/>`;
+  for (let i = 0; i < 20; i++) {
+    const x = x0 + 9 + q() * (x1 - x0 - 18), y = top + 18 + (i + q() * 0.8) * (bot - top - 26) / 20, f = (y - top) / (bot - top);
+    if (mode === 'r2') o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.2" fill="url(#rg${Math.min(5, Math.floor(f * 6))})" style="stroke:rgba(0,0,0,.25)"/>`;
+    else o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" style="fill:${loadCol(mode === 's' ? 0.3 : 0.3 + 0.42 * f)};stroke:rgba(0,0,0,.25)"/>`;
+  }
+  o += `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${bot - top}" rx="3" fill="none" style="stroke:var(--ink)" stroke-width="2"/><rect x="${x0 + 5}" y="${top + 5}" width="${x1 - x0 - 10}" height="5" rx="2" style="fill:var(--mut)"/>`;
+  o += `<path d="M80,${top - 2}V30" style="stroke:var(--blue)" stroke-width="2.5" marker-end="url(#skm${mode})"/><path d="M158,${bot - 12}H${x1 + 4}" style="stroke:var(--blue)" stroke-width="2.5" marker-end="url(#skm${mode})"/>`;
+  o += `<text x="${x0 - 6}" y="${top + 6}" text-anchor="end">z = L</text><text x="${x0 - 6}" y="${bot}" text-anchor="end">z = 0</text>`;
+  o += `<text x="80" y="18" text-anchor="middle" style="fill:var(--amber);font-weight:600">${mode === 's' ? 'α = α' + '<tspan baseline-shift="sub" font-size="9">T</tspan> everywhere' : 'α known at z = L'}</text>`;
+  o += `<text x="80" y="${bot + 26}" text-anchor="middle" style="fill:var(--blue);font-weight:600">C${'<tspan baseline-shift="sub" font-size="9">g</tspan>'} known at z = 0</text>`;
+  return o;
+}
+function drawSketches() {
+  $('sk-s').innerHTML = sketch('s'); $('sk-r1').innerHTML = sketch('r1'); $('sk-r1b').innerHTML = sketch('r1b'); $('sk-r2').innerHTML = sketch('r2');
+  $('dr2').innerHTML = `<defs><radialGradient id="drg"><stop offset="0" style="stop-color:${loadCol(0.32)}"/><stop offset="0.6" style="stop-color:${loadCol(0.42)}"/><stop offset="1" style="stop-color:${loadCol(0.8)}"/></radialGradient></defs>` +
+    `<circle cx="70" cy="68" r="52" fill="url(#drg)" style="stroke:var(--ink)" stroke-width="1.5"/><line x1="70" y1="68" x2="122" y2="68" style="stroke:var(--ink)" stroke-width="1.5"/><circle cx="70" cy="68" r="2.5" style="fill:var(--ink)"/>` +
+    `<text x="70" y="86" text-anchor="middle" class="lab" style="fill:var(--ink)">r = 0</text><text x="126" y="64" class="lab" style="fill:var(--ink)">R${'<tspan baseline-shift="sub" font-size="9">p</tspan>'}</text><text x="70" y="140" text-anchor="middle">surface loads first</text>`;
+}
+
+// ================================================================ views, routing, events
+const VIEWS = {
+  'big-picture': { draw: ovDraw, anim: ovAnim },
+  column: { draw: colDrawAll, anim: colAnim },
+  'drop-surface': { draw: surfDraw, anim: () => { } },
+  tank: { draw: tankDraw, anim: () => { } },
+  loop: { draw: loopRender, anim: loopAnim },
+  'refinement-1': { draw: drawSketches, anim: () => { } },
+  'refinement-2': { draw: drawSketches, anim: () => { } }
+};
+let cur = 'big-picture';
+function show(name) {
+  if (!VIEWS[name]) name = 'big-picture';
+  cur = name;
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + name));
+  document.querySelectorAll('.tabs [data-go]').forEach(b => b.setAttribute('aria-selected', b.dataset.go === name));
+  VIEWS[name].draw();
+}
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { e.preventDefault(); if (location.hash !== '#' + go.dataset.go) location.hash = go.dataset.go; else show(go.dataset.go); if (!go.closest('.tabs')) window.scrollTo(0, 0); return; }
+  const inf = e.target.closest('[data-info]'); if (inf) openInfo(inf.dataset.info);
+});
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-info]')) { e.preventDefault(); openInfo(e.target.dataset.info); } });
+document.addEventListener('input', e => {
+  const id = e.target.dataset && e.target.dataset.s; if (!id) return;
+  V[id] = fromPos(SL[id], +e.target.value);
+  derive(); syncSliders();
+  if (id !== 'N') loopReset();
+  VIEWS[cur].draw();
+});
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+const ros = new ResizeObserver(() => VIEWS[cur].draw());
+document.querySelectorAll('.fig').forEach(f => ros.observe(f));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last = 0;
+function tick(ts) { const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; if (!still || cur === 'loop') VIEWS[cur].anim(dt); requestAnimationFrame(tick); }
+
+derive(); V.N = SL.N.def = ks(V.ae, p) * (CIN - cstar(V.ae, p)) * 1000; syncSliders(); loopReset();
+show(location.hash.slice(1) || 'big-picture');
+requestAnimationFrame(tick);
+$('nojs').remove();                                      // the page started, so the fallback message goes
+
+}
+</script>
+</body>
+</html>
